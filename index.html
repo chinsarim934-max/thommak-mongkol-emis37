@@ -13219,5 +13219,13 @@
       renderAllScreens();
     };
   </script>
+  <script>
+  // បង្ខំឱ្យប៊ូតុងថ្នាក់ទាំង ៨ នៅ Link ទី១ លោតទៅបើក Link ទី២ ភ្លាមៗដោយមិនជាន់ទិន្នន័យគ្នា
+  window.openClassroomScreen = function (classId) {
+    const schoolCode = (window.state?.cloud?.schoolCode) || '03130406021';
+    const link2Url = `https://chinsarim934-max.github.io/thommak-mongkol-emis45/?class=${encodeURIComponent(classId)}&school=${encodeURIComponent(schoolCode)}`;
+    window.open(link2Url, '_blank');
+  };
+</script>
 </body>
 </html>
