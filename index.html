@@ -14071,5 +14071,231 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
   })();
 
 </script>
+  <!-- Slow Learners By Month Report Bridge (Matched to image_2aa3cd.jpg) -->
+<script>
+  (function () {
+    const SCHOOL_CODE = (
+      new URLSearchParams(window.location.search).get("school") ||
+      window.state?.cloud?.schoolCode ||
+      "03130406021"
+    ).trim();
+
+    const CLASSES_META = [
+      { id: "k_mid", label: "មត្តេយ្យមធ្យម", teacher: "អ្នកគ្រូ ជ័យ សុខា" },
+      { id: "k_high", label: "មធ្យមខ្ពស់", teacher: "អ្នកគ្រូ លី សុភាព" },
+      { id: "g1", label: "ទី១", teacher: "អ្នកគ្រូ ហេង វណ្ណី" },
+      { id: "g2", label: "ទី២", teacher: "លោកគ្រូ ទិព្វ សំណាង" },
+      { id: "g3", label: "ទី៣", teacher: "អ្នកគ្រូ ដាន់ ស្រីមុំ" },
+      { id: "g4", label: "ទី៤", teacher: "លោកគ្រូ ស៊ិន វិចិត្រ" },
+      { id: "g5", label: "ទី៥", teacher: "អ្នកគ្រូ ម៉ៅ ចាន់ធី" },
+      { id: "g6", label: "ទី៦", teacher: "លោកគ្រូ អ៊ុក សារ៉ាត់" }
+    ];
+
+    function getMonthLabel() {
+      const mSelect = document.querySelector("select[id*='month'], select[name*='month']");
+      if (mSelect && mSelect.value) return mSelect.value;
+      const bodyTxt = document.body.innerText || "";
+      const match = bodyTxt.match(/ខែ\s*:\s*([^\s|]+)/);
+      return match ? match[1] : "ធ្នូ";
+    }
+
+    function computeSlowLearners(monthKey) {
+      const stClasses = window.state?.classes || {};
+      return CLASSES_META.map((meta) => {
+        const cls = stClasses[meta.id] || stClasses[meta.label] || {};
+        const students = Array.isArray(cls.students) ? cls.students : [];
+        const slowList = students.filter((s) => {
+          const grade = String(
+            s?.monthlyGrades?.[monthKey] || s?.grade || s?.rank || s?.level || ""
+          ).toUpperCase();
+          return Boolean(s?.isSlowLearner) || ["D", "E", "F"].includes(grade);
+        });
+        const total = slowList.length;
+        const female = slowList.filter((s) => (s.gender || "").includes("ស្រី")).length;
+        const teacherName = cls?.teacher?.name || meta.teacher;
+        return { ...meta, teacherName, total, female };
+      });
+    }
+
+    function ensureSlowModal() {
+      if (document.getElementById("emis37-slow-modal")) return;
+
+      const style = document.createElement("style");
+      style.id = "emis37-slow-modal-style";
+      style.textContent = `
+        #emis37-slow-modal {
+          position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+          background: rgba(15,23,42,.72); z-index: 99999; padding: 12px;
+        }
+        #emis37-slow-sheet {
+          width: 100%; max-width: 1120px; max-height: 92vh; overflow: auto;
+          background: #fff; border-radius: 14px; border: 3px solid #1e3a8a;
+          font-family: "Siemreap", sans-serif; color: #0f172a;
+        }
+        #emis37-slow-topbar {
+          display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+          padding: 10px 14px; background: linear-gradient(90deg,#1e3a8a,#1d4ed8); color: #fff;
+        }
+        #emis37-slow-topbar .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+        #emis37-slow-topbar button {
+          border: 1px solid rgba(255,255,255,.45); border-radius: 8px; padding: 5px 10px;
+          cursor: pointer; font-family: "Siemreap", sans-serif; font-size: 12px; color: #fff; background: #0f766e;
+        }
+        #emis37-slow-topbar button.close-btn { background: #dc2626; font-weight: 700; }
+        #emis37-slow-body { padding: 20px 26px 28px; }
+        .emis37-slow-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 10px; }
+        .emis37-slow-title {
+          text-align: center; font-family: "Moul", "Siemreap", sans-serif;
+          color: #166534; font-size: 16px; margin: 10px 0 14px;
+        }
+        #emis37-slow-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        #emis37-slow-table th, #emis37-slow-table td {
+          border: 1px solid #cbd5e1; padding: 7px 6px; text-align: center;
+        }
+        #emis37-slow-table thead th { background: #14532d; color: #fff; font-weight: 700; }
+        .emis37-slow-sign {
+          display: flex; justify-content: space-between; margin-top: 26px; font-size: 13px; text-align: center;
+        }
+        @media print {
+          body > *:not(#emis37-slow-modal) { display: none !important; }
+          #emis37-slow-modal { position: static; background: none; padding: 0; display: block !important; }
+          #emis37-slow-topbar { display: none !important; }
+          #emis37-slow-sheet { border: none; max-height: none; box-shadow: none; }
+        }
+      `;
+      document.head.appendChild(style);
+
+      const modal = document.createElement("div");
+      modal.id = "emis37-slow-modal";
+      modal.innerHTML = `
+        <div id="emis37-slow-sheet">
+          <div id="emis37-slow-topbar">
+            <div style="font-family:'Moul','Siemreap',sans-serif;font-size:13px;">
+              MoEYS EMIS • សិស្សរៀនយឺតតាមខែសរុបទូទាំងសាលា
+            </div>
+            <div class="actions">
+              <button type="button" data-act="print-p">Print បញ្ឈរ</button>
+              <button type="button" data-act="print-l">Print ផ្តេក</button>
+              <button type="button" data-act="word">ទាញជា Word</button>
+              <button type="button" data-act="csv">ទាញយក Excel/CSV</button>
+              <button type="button" class="close-btn" data-act="close">× បិទផ្ទាំង</button>
+            </div>
+          </div>
+          <div id="emis37-slow-body"></div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      modal.addEventListener("click", (e) => {
+        const act = e.target?.dataset?.act;
+        if (!act) return;
+        if (act === "close") modal.style.display = "none";
+        if (act === "print-p" || act === "print-l") {
+          const oldStyle = document.getElementById("emis37-page-orient");
+          if (oldStyle) oldStyle.remove();
+          const st = document.createElement("style");
+          st.id = "emis37-page-orient";
+          st.textContent = `@page { size: A4 ${act === "print-l" ? "landscape" : "portrait"}; margin: 10mm; }`;
+          document.head.appendChild(st);
+          window.print();
+        }
+        if (act === "word") {
+          const html = `<html><head><meta charset="utf-8"></head><body>${document.getElementById("emis37-slow-body").innerHTML}</body></html>`;
+          const blob = new Blob([html], { type: "application/msword" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `slow_learners_${SCHOOL_CODE}.doc`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        }
+        if (act === "csv") {
+          const rows = Array.from(document.querySelectorAll("#emis37-slow-table tr")).map((tr) =>
+            Array.from(tr.children).map((td) => `"${(td.textContent || "").trim().replace(/"/g, '""')}"`).join(",")
+          );
+          const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `slow_learners_${SCHOOL_CODE}.csv`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        }
+      });
+    }
+
+    window.openSlowLearnersModal = function () {
+      ensureSlowModal();
+      const monthKey = getMonthLabel();
+      const rows = computeSlowLearners(monthKey);
+      const sumTotal = rows.reduce((a, r) => a + r.total, 0);
+      const sumFemale = rows.reduce((a, r) => a + r.female, 0);
+
+      document.getElementById("emis37-slow-body").innerHTML = `
+        <div style="text-align:center;font-family:'Moul','Siemreap',sans-serif;font-size:15px;line-height:1.7;">
+          ព្រះរាជាណាចក្រកម្ពុជា<br/>ជាតិ សាសនា ព្រះមហាក្សត្រ
+        </div>
+        <div class="emis37-slow-meta">
+          <div>
+            រដ្ឋបាលខេត្តតាកែវ<br/>
+            ការិយាល័យអប់រំ យុវជន និងកីឡាស្រុកត្រាំកក់<br/>
+            សាលាបឋមសិក្សាធម្មមង្គល (កូដ៖ ${SCHOOL_CODE})
+          </div>
+          <div style="text-align:right;">
+            ឆ្នាំសិក្សា ២០២៦ – ២០២៧<br/>
+            កម្រង៖ សំណាប
+          </div>
+        </div>
+        <div class="emis37-slow-title">
+          តារាងបូកសរុបសិស្សរៀនយឺតប្រចាំខែ${monthKey} (និទ្ទេស D, E, F) ទូទាំងសាលា
+        </div>
+        <table id="emis37-slow-table">
+          <thead>
+            <tr>
+              <th>បរិយាយ</th>
+              ${rows.map((r) => `<th>${r.label}</th>`).join("")}
+              <th>សរុប</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>សិស្សរៀនយឺតសរុប</b></td>
+              ${rows.map((r) => `<td>${r.total}</td>`).join("")}
+              <td style="background:#fef08a;font-weight:700;">${sumTotal}</td>
+            </tr>
+            <tr>
+              <td><b>សិស្សស្រី</b></td>
+              ${rows.map((r) => `<td>${r.female}</td>`).join("")}
+              <td style="background:#fbcfe8;font-weight:700;">${sumFemale}</td>
+            </tr>
+            <tr>
+              <td><b>គ្រូបន្ទុកថ្នាក់</b></td>
+              ${rows.map((r) => `<td>${r.teacherName}</td>`).join("")}
+              <td>-</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="emis37-slow-sign">
+          <div>បានឃើញ និងឯកភាព<br/>ប្រធានការិយាល័យ អ.យ.ក ស្រុកត្រាំកក់</div>
+          <div>
+            ធ្វើនៅ ធម្មមង្គល ឆ្នាំ២០២៦<br/>
+            <b>គ្រូបន្ទុកថ្នាក់</b><br/><br/>
+            អ្នកគ្រូ ម៉ៅ ចាន់ធី
+          </div>
+        </div>
+      `;
+      document.getElementById("emis37-slow-modal").style.display = "flex";
+    };
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button, [role='button']");
+      if (!btn || btn.closest("#emis37-slow-modal")) return;
+      const txt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt.includes("សិស្សរៀនយឺតតាមខែ")) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.openSlowLearnersModal();
+      }
+    }, true);
+  })();
+</script>
 </body>
 </html>
