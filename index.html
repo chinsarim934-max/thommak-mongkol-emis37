@@ -861,34 +861,59 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
             </button>
           </div>
 
-          <!-- ROW 6: BOTTOM 8 CLASS BUTTONS (OPENING SCREEN 2) -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 pt-0.5">
-            <button onclick="openClassroomScreen('k_mid')" class="glossy-btn pill-btn btn-green font-moul text-[11px] py-2">
-              ថ្នាក់មត្តេយ្យមធ្យម
-            </button>
-            <button onclick="openClassroomScreen('k_high')" class="glossy-btn pill-btn btn-purple font-moul text-[11px] py-2">
-              ថ្នាក់មត្តេយ្យខ្ពស់
-            </button>
-            <button onclick="openClassroomScreen('g1')" class="glossy-btn pill-btn btn-sky font-moul text-[11px] py-2">
-              ថ្នាក់ទី១
-            </button>
-            <button onclick="openClassroomScreen('g2')" class="glossy-btn pill-btn btn-red font-moul text-[11px] py-2">
-              ថ្នាក់ទី២
-            </button>
-            <button onclick="openClassroomScreen('g3')" class="glossy-btn pill-btn btn-pink font-moul text-[11px] py-2">
-              ថ្នាក់ទី៣
-            </button>
-            <button onclick="openClassroomScreen('g4')" class="glossy-btn pill-btn btn-yellow font-moul text-[11px] py-2">
-              ថ្នាក់ទី៤
-            </button>
-            <button onclick="openClassroomScreen('g5')" class="glossy-btn pill-btn btn-maroon font-moul text-[11px] py-2">
-              ថ្នាក់ទី៥
-            </button>
-            <button onclick="openClassroomScreen('g6')" class="glossy-btn pill-btn btn-slate font-moul text-[11px] py-2">
-              ថ្នាក់ទី៦
-            </button>
-          </div>
-        </div>
+        <script>
+  (function () {
+    const LINK2_BASE = "https://chinsarim934-max.github.io/thommak-mongkol-emis45/";
+
+    function getSchoolCode() {
+      const q = new URLSearchParams(window.location.search).get("school");
+      return (q || window.state?.cloud?.schoolCode || "03130406021").trim();
+    }
+
+    function detectClassId(textOrAttr) {
+      const s = String(textOrAttr || "").toLowerCase();
+      if (s.includes("g6") || s.includes("៦")) return "g6";
+      if (s.includes("g5") || s.includes("៥")) return "g5";
+      if (s.includes("g4") || s.includes("៤")) return "g4";
+      if (s.includes("g3") || s.includes("៣")) return "g3";
+      if (s.includes("g2") || s.includes("២")) return "g2";
+      if (s.includes("g1") || s.includes("១")) return "g1";
+      if (s.includes("kg_high") || s.includes("មត្តេយ្យលើ") || s.includes("កម្រិតខ្ពស់")) return "kg_high";
+      if (s.includes("kg_mid") || s.includes("មត្តេយ្យ") || s.includes("មធ្យម")) return "kg_mid";
+      return null;
+    }
+
+    window.openClassroomScreen = function (classId) {
+      const cid = detectClassId(classId) || classId || "g6";
+      const url = `${LINK2_BASE}?class=${encodeURIComponent(cid)}&school=${encodeURIComponent(getSchoolCode())}`;
+      window.open(url, "_blank");
+    };
+
+    // ចាប់ការចុចលើប៊ូតុងថ្នាក់នៅផ្ទាំងទី១ ហើយបញ្ជូនទៅ Link ទី២ ជំនួសកម្មវិធីចាស់
+    document.addEventListener("click", function (e) {
+      const btn = e.target.closest("button, [role='button'], a");
+      if (!btn) return;
+
+      const rawAttr = btn.getAttribute("onclick") || btn.dataset.class || btn.dataset.classId || "";
+      const txt = btn.textContent || "";
+      const cid = detectClassId(rawAttr) || detectClassId(txt);
+
+      // កំណត់តែប៊ូតុងដែលទាក់ទងថ្នាក់រៀន មិនប៉ះប៊ូតុង Sync / Cloud / PLP / របាយការណ៍ទេ
+      const isClassBtn =
+        Boolean(cid) &&
+        (rawAttr.toLowerCase().includes("class") ||
+          txt.includes("ថ្នាក់ទី") ||
+          txt.includes("មត្តេយ្យ"));
+
+      if (!isClassBtn) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      window.openClassroomScreen(cid);
+    }, true);
+  })();
+</script>
 
         <!-- RIGHT SIDEBAR PANEL (10 SYSTEM BUTTONS) -->
         <aside class="w-full lg:w-48 shrink-0 bg-slate-200 border-2 border-slate-400 rounded-xl p-2 flex flex-col justify-between gap-1.5 shadow-xl">
@@ -13217,6 +13242,24 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     };
 
  
+</script>
+  <script>
+  window.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      window.openClassroomScreen = function (classId) {
+        const schoolCode =
+          new URLSearchParams(window.location.search).get("school") ||
+          (window.state && window.state.cloud && window.state.cloud.schoolCode) ||
+          "03130406021";
+        const link2Url =
+          "https://chinsarim934-max.github.io/thommak-mongkol-emis45/?class=" +
+          encodeURIComponent(classId) +
+          "&school=" +
+          encodeURIComponent(schoolCode);
+        window.open(link2Url, "_blank");
+      };
+    }, 500);
+  });
 </script>
 </body>
 </html>
