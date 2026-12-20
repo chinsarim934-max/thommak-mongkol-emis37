@@ -14522,5 +14522,227 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     }, true);
   })();
 </script>
+  <!-- Total Teachers Roster Bridge (Matched to image_2b0261.jpg) -->
+<script>
+  (function () {
+    const SCHOOL_CODE = (
+      new URLSearchParams(window.location.search).get("school") ||
+      window.state?.cloud?.schoolCode ||
+      "03130406021"
+    ).trim();
+
+    const DEFAULT_TEACHERS = [
+      { no: "១", classId: "k_mid", name: "អ្នកគ្រូ ជ័យ សុខា", gender: "ស្រី", staffId: "198801001", rankType: "គ្រូក្របខណ្ឌ", classLabel: "ថ្នាក់មត្តេយ្យមធ្យម", phone: "0962001001" },
+      { no: "២", classId: "k_high", name: "អ្នកគ្រូ លី សុភាព", gender: "ស្រី", staffId: "199002002", rankType: "គ្រូក្របខណ្ឌ", classLabel: "ថ្នាក់មត្តេយ្យខ្ពស់", phone: "0962001002" },
+      { no: "៣", classId: "g1", name: "អ្នកគ្រូ ហេង វណ្ណី", gender: "ស្រី", staffId: "198603003", rankType: "គ្រូក្របខណ្ឌ", classLabel: "ថ្នាក់ទី១", phone: "0962001003" },
+      { no: "៤", classId: "g2", name: "លោកគ្រូ ទិព្វ សំណាង", gender: "ប្រុស", staffId: "198904004", rankType: "គ្រូក្របខណ្ឌ", classLabel: "ថ្នាក់ទី២", phone: "0962001004" },
+      { no: "៥", classId: "g3", name: "អ្នកគ្រូ ដាន់ ស្រីមុំ", gender: "ស្រី", staffId: "199205005", rankType: "គ្រូកិច្ចសន្យា", classLabel: "ថ្នាក់ទី៣", phone: "0962001005" },
+      { no: "៦", classId: "g4", name: "លោកគ្រូ ស៊ិន វិចិត្រ", gender: "ប្រុស", staffId: "198706006", rankType: "គ្រូក្របខណ្ឌ", classLabel: "ថ្នាក់ទី៤", phone: "0962001006" },
+      { no: "៧", classId: "g5", name: "អ្នកគ្រូ ម៉ៅ ចាន់ធី", gender: "ស្រី", staffId: "199107007", rankType: "គ្រូជាប់កិច្ចសន្យាអាណត្តិ", classLabel: "ថ្នាក់ទី៥", phone: "0962001007" },
+      { no: "៨", classId: "g6", name: "លោកគ្រូ អ៊ុក សារ៉ាត់", gender: "ប្រុស", staffId: "198408008", rankType: "គ្រូក្របខណ្ឌ", classLabel: "ថ្នាក់ទី៦", phone: "0962001008" }
+    ];
+
+    function getDateValue() {
+      const inp = document.querySelector("input[type='date']");
+      return inp && inp.value ? inp.value : "2026-08-12";
+    }
+
+    function collectTeachersList() {
+      const stClasses = window.state?.classes || {};
+      return DEFAULT_TEACHERS.map((def) => {
+        const cls = stClasses[def.classId] || stClasses[def.classLabel] || {};
+        const t = cls?.teacher || {};
+        return {
+          ...def,
+          name: t.name || def.name,
+          gender: t.gender || def.gender,
+          staffId: t.staffId || t.id || def.staffId,
+          rankType: t.rankType || t.type || def.rankType,
+          phone: t.phone || def.phone
+        };
+      });
+    }
+
+    function ensureTeachersModal() {
+      if (document.getElementById("emis37-teachers-modal")) return;
+
+      const style = document.createElement("style");
+      style.id = "emis37-teachers-modal-style";
+      style.textContent = `
+        #emis37-teachers-modal {
+          position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+          background: rgba(15,23,42,.72); z-index: 99999; padding: 12px;
+        }
+        #emis37-teachers-sheet {
+          width: 100%; max-width: 1160px; max-height: 92vh; overflow: auto;
+          background: #fff; border-radius: 14px; border: 3px solid #1e3a8a;
+          font-family: "Siemreap", sans-serif; color: #0f172a;
+        }
+        #emis37-teachers-topbar {
+          display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+          padding: 10px 14px; background: linear-gradient(90deg,#1e3a8a,#1d4ed8); color: #fff;
+        }
+        #emis37-teachers-topbar .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+        #emis37-teachers-topbar button {
+          border: 1px solid rgba(255,255,255,.45); border-radius: 8px; padding: 5px 10px;
+          cursor: pointer; font-family: "Siemreap", sans-serif; font-size: 12px; color: #fff; background: #0f766e;
+        }
+        #emis37-teachers-topbar button.close-btn { background: #dc2626; font-weight: 700; }
+        #emis37-teachers-body { padding: 20px 26px 28px; }
+        .emis37-tch-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 10px; }
+        .emis37-tch-title {
+          text-align: center; font-family: "Moul", "Siemreap", sans-serif;
+          color: #9f1239; font-size: 16px; margin: 12px 0 14px;
+        }
+        #emis37-teachers-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        #emis37-teachers-table th, #emis37-teachers-table td {
+          border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center;
+        }
+        #emis37-teachers-table thead th { background: #1e3a8a; color: #fff; font-weight: 700; }
+        #emis37-teachers-table td.name-col { text-align: left; padding-left: 12px; font-weight: 600; }
+        .emis37-tch-sign {
+          display: flex; justify-content: space-between; margin-top: 24px; font-size: 13px; text-align: center;
+        }
+        @media print {
+          body > *:not(#emis37-teachers-modal) { display: none !important; }
+          #emis37-teachers-modal { position: static; background: none; padding: 0; display: block !important; }
+          #emis37-teachers-topbar { display: none !important; }
+          #emis37-teachers-sheet { border: none; max-height: none; box-shadow: none; }
+        }
+      `;
+      document.head.appendChild(style);
+
+      const modal = document.createElement("div");
+      modal.id = "emis37-teachers-modal";
+      modal.innerHTML = `
+        <div id="emis37-teachers-sheet">
+          <div id="emis37-teachers-topbar">
+            <div style="font-family:'Moul','Siemreap',sans-serif;font-size:13px;">
+              MoEYS EMIS • ចំនួនគ្រូសរុបទូទាំងសាលា
+            </div>
+            <div class="actions">
+              <button type="button" data-act="print-p">Print បញ្ឈរ</button>
+              <button type="button" data-act="print-l">Print ផ្តេក</button>
+              <button type="button" data-act="word">ទាញជា Word</button>
+              <button type="button" data-act="csv">ទាញយក Excel/CSV</button>
+              <button type="button" class="close-btn" data-act="close">× បិទផ្ទាំង</button>
+            </div>
+          </div>
+          <div id="emis37-teachers-body"></div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      modal.addEventListener("click", (e) => {
+        const act = e.target?.dataset?.act;
+        if (!act) return;
+        if (act === "close") modal.style.display = "none";
+        if (act === "print-p" || act === "print-l") {
+          const oldStyle = document.getElementById("emis37-tch-orient");
+          if (oldStyle) oldStyle.remove();
+          const st = document.createElement("style");
+          st.id = "emis37-tch-orient";
+          st.textContent = `@page { size: A4 ${act === "print-l" ? "landscape" : "portrait"}; margin: 10mm; }`;
+          document.head.appendChild(st);
+          window.print();
+        }
+        if (act === "word") {
+          const html = `<html><head><meta charset="utf-8"></head><body>${document.getElementById("emis37-teachers-body").innerHTML}</body></html>`;
+          const blob = new Blob([html], { type: "application/msword" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `teachers_roster_${SCHOOL_CODE}.doc`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        }
+        if (act === "csv") {
+          const rows = Array.from(document.querySelectorAll("#emis37-teachers-table tr")).map((tr) =>
+            Array.from(tr.children).map((td) => `"${(td.textContent || "").trim().replace(/"/g, '""')}"`).join(",")
+          );
+          const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `teachers_roster_${SCHOOL_CODE}.csv`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        }
+      });
+    }
+
+    window.openTeachersModal = function () {
+      ensureTeachersModal();
+      const rows = collectTeachersList();
+      const femaleCount = rows.filter((r) => (r.gender || "").includes("ស្រី")).length;
+      const maleCount = rows.length - femaleCount;
+      const dateStr = getDateValue();
+
+      document.getElementById("emis37-teachers-body").innerHTML = `
+        <div style="text-align:center;font-family:'Moul','Siemreap',sans-serif;font-size:15px;line-height:1.7;">
+          ព្រះរាជាណាចក្រកម្ពុជា<br/>ជាតិ សាសនា ព្រះមហាក្សត្រ
+        </div>
+        <div class="emis37-tch-meta">
+          <div>
+            រដ្ឋបាលខេត្តតាកែវ<br/>
+            ការិយាល័យអប់រំ យុវជន និងកីឡាស្រុកត្រាំកក់<br/>
+            សាលាបឋមសិក្សាធម្មមង្គល (កូដ៖ ${SCHOOL_CODE})
+          </div>
+          <div style="text-align:right;">
+            ឆ្នាំសិក្សា ២០២៦ – ២០២៧<br/>
+            កម្រង៖ សំណាប<br/>
+            កាលបរិច្ឆេទ៖ ${dateStr}
+          </div>
+        </div>
+        <div class="emis37-tch-title">
+          បញ្ជីស្ថិតិគ្រូបង្រៀនសរុបទូទាំងសាលា
+        </div>
+        <table id="emis37-teachers-table">
+          <thead>
+            <tr>
+              <th style="width:55px;">ល.រ</th>
+              <th>គោត្តនាម និងនាម</th>
+              <th style="width:70px;">ភេទ</th>
+              <th style="width:120px;">អត្តលេខមន្ត្រី</th>
+              <th style="width:165px;">ប្រភេទក្របខណ្ឌ</th>
+              <th style="width:160px;">ថ្នាក់ទទួលបន្ទុក</th>
+              <th style="width:120px;">ទូរស័ព្ទ</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r) => `
+              <tr>
+                <td>${r.no}</td>
+                <td class="name-col">${r.name}</td>
+                <td>${r.gender}</td>
+                <td>${r.staffId}</td>
+                <td>${r.rankType}</td>
+                <td>${r.classLabel}</td>
+                <td>${r.phone}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+        <div style="margin-top:10px;font-size:13px;font-weight:700;">
+          សរុបគ្រូទាំងអស់៖ ${rows.length} រូប (ស្រី៖ ${femaleCount} រូប, ប្រុស៖ ${maleCount} រូប)
+        </div>
+        <div class="emis37-tch-sign">
+          <div>បានឃើញ និងឯកភាព</div>
+          <div>ថ្ងៃ អាទិត្យ ១១ កើត ខែកត្តិក ឆ្នាំមមី អដ្ឋស័ក ព.ស. ២៥៧០</div>
+        </div>
+      `;
+      document.getElementById("emis37-teachers-modal").style.display = "flex";
+    };
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button, [role='button']");
+      if (!btn || btn.closest("#emis37-teachers-modal")) return;
+      const txt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt.includes("ចំនួនគ្រូសរុប")) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.openTeachersModal();
+      }
+    }, true);
+  })();
+</script>
 </body>
 </html>
