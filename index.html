@@ -13700,5 +13700,375 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
   })();
 
 </script>
+  <!-- Auto-Wire All Buttons + Cloud Sync for Link 1 (thommak-mongkol-emis37) -->
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, setPersistence, browserLocalPersistence, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  (function () {
+    const APP_ID = "thommamongkol-emis-v1";
+    const LINK2_BASE = "https://chinsarim934-max.github.io/thommak-mongkol-emis45/";
+    const FIREBASE_CFG =
+      window.DEFAULT_SCHOOL_FIREBASE_CONFIG || {
+        apiKey: "AIzaSyAtgDN6HcnOxIe6X6WDrJkim-os5Zj-OgY",
+        authDomain: "thommamongkol-school27-b948d.firebaseapp.com",
+        projectId: "thommamongkol-school27-b948d",
+        storageBucket: "thommamongkol-school27-b948d.firebasestorage.app",
+        messagingSenderId: "715512358070",
+        appId: "1:715512358070:web:2a8bc1ac880e58bfb5f217"
+      };
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const SCHOOL_CODE = (urlParams.get("school") || window.state?.cloud?.schoolCode || "03130406021")
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, "_");
+
+    const CLASS_IDS = ["k_mid", "k_high", "g1", "g2", "g3", "g4", "g5", "g6"];
+    const CLASS_LABELS = {
+      k_mid: "មត្តេយ្យមធ្យម",
+      k_high: "មធ្យមខ្ពស់",
+      g1: "ថ្នាក់ទី១",
+      g2: "ថ្នាក់ទី២",
+      g3: "ថ្នាក់ទី៣",
+      g4: "ថ្នាក់ទី៤",
+      g5: "ថ្នាក់ទី៥",
+      g6: "ថ្នាក់ទី៦"
+    };
+
+    const roomPath = `artifacts/${APP_ID}/public/data/school_emis_rooms/${SCHOOL_CODE}`;
+    const app = getApps().find((a) => a.name === "emis37_auto_wire") || initializeApp(FIREBASE_CFG, "emis37_auto_wire");
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let latestRoomData = null;
+    let latestClassesMap = {};
+    let isSyncing = false;
+
+    function notify(msg, type = "info") {
+      let toast = document.getElementById("emis37-auto-toast");
+      if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "emis37-auto-toast";
+        toast.style.cssText = `
+          position:fixed;right:16px;bottom:16px;z-index:100000;max-width:380px;
+          padding:11px 15px;border-radius:12px;color:#fff;font-family:"Siemreap",sans-serif;
+          font-size:13px;box-shadow:0 10px 25px rgba(0,0,0,.3);transition:opacity .25s;
+        `;
+        document.body.appendChild(toast);
+      }
+      toast.style.background =
+        type === "error" ? "#dc2626" : type === "ok" ? "#15803d" : "#1d4ed8";
+      toast.textContent = msg;
+      toast.style.opacity = "1";
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => {
+        toast.style.opacity = "0";
+      }, 3200);
+    }
+
+    function ensureReportModal() {
+      if (document.getElementById("emis37-report-modal")) return;
+      const wrap = document.createElement("div");
+      wrap.id = "emis37-report-modal";
+      wrap.style.cssText = `
+        position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+        background:rgba(2,6,23,.65);z-index:100000;padding:16px;
+      `;
+      wrap.innerHTML = `
+        <div style="width:100%;max-width:860px;max-height:88vh;overflow:auto;background:#fff;border-radius:16px;padding:20px;font-family:'Siemreap',sans-serif;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:14px;">
+            <h3 id="emis37-rep-title" style="margin:0;font-family:'Moul','Siemreap',sans-serif;font-size:15px;color:#0f172a;"></h3>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="emis37-rep-print" style="padding:6px 12px;border:none;border-radius:8px;background:#1d4ed8;color:#fff;cursor:pointer;font-family:'Siemreap',sans-serif;">បោះពុម្ព / PDF</button>
+              <button type="button" id="emis37-rep-close" style="padding:6px 12px;border:none;border-radius:8px;background:#e2e8f0;color:#0f172a;cursor:pointer;font-family:'Siemreap',sans-serif;">បិទ</button>
+            </div>
+          </div>
+          <div id="emis37-rep-body"></div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      document.getElementById("emis37-rep-close").onclick = () => (wrap.style.display = "none");
+      wrap.onclick = (e) => {
+        if (e.target === wrap) wrap.style.display = "none";
+      };
+      document.getElementById("emis37-rep-print").onclick = () => window.print();
+    }
+
+    function openReportModal(title, html) {
+      ensureReportModal();
+      document.getElementById("emis37-rep-title").textContent = title;
+      document.getElementById("emis37-rep-body").innerHTML = html;
+      document.getElementById("emis37-report-modal").style.display = "flex";
+    }
+
+    function collectAllClassesSnapshot() {
+      const rows = CLASS_IDS.map((cid) => {
+        const clsDoc = latestClassesMap[cid] || {};
+        let parsedRoomClass = null;
+        if (latestRoomData?.stateJson) {
+          try {
+            const parsed = JSON.parse(latestRoomData.stateJson);
+            parsedRoomClass = parsed?.classes?.[cid] || null;
+          } catch (_) {}
+        }
+        const stateClass = window.state?.classes?.[cid] || null;
+        const students =
+          (Array.isArray(clsDoc.students) && clsDoc.students.length ? clsDoc.students : null) ||
+          parsedRoomClass?.students ||
+          stateClass?.students ||
+          [];
+        const total = students.length;
+        const female = students.filter((s) => String(s.gender || "").includes("ស្រី")).length;
+        const teacher =
+          clsDoc.teacherName ||
+          parsedRoomClass?.teacher?.name ||
+          stateClass?.teacher?.name ||
+          "";
+        const phone =
+          clsDoc.teacherPhone ||
+          parsedRoomClass?.teacher?.phone ||
+          stateClass?.teacher?.phone ||
+          "";
+        return { cid, label: CLASS_LABELS[cid], teacher, phone, total, female, male: Math.max(0, total - female), students };
+      });
+      return rows;
+    }
+
+    async function pullFromCloud(showToast = true) {
+      if (isSyncing) return;
+      isSyncing = true;
+      try {
+        const roomSnap = await getDoc(doc(db, roomPath));
+        if (roomSnap.exists()) {
+          latestRoomData = roomSnap.data();
+          localStorage.setItem(`emis37_room_${SCHOOL_CODE}`, JSON.stringify(latestRoomData));
+          if (latestRoomData.stateJson && window.state) {
+            try {
+              const parsed = JSON.parse(latestRoomData.stateJson);
+              if (parsed && typeof parsed === "object") {
+                window.state = { ...window.state, ...parsed };
+                if (typeof window.renderAllScreens === "function") {
+                  try { window.renderAllScreens(); } catch (_) {}
+                }
+              }
+            } catch (_) {}
+          }
+        }
+        for (const cid of CLASS_IDS) {
+          const snap = await getDoc(doc(db, `artifacts/${APP_ID}/public/data/emis45_classes/${SCHOOL_CODE}_${cid}`));
+          if (snap.exists()) latestClassesMap[cid] = snap.data();
+        }
+        if (showToast) notify(`✅ Sync Cloud ជោគជ័យ (${SCHOOL_CODE})`, "ok");
+      } catch (err) {
+        console.error("Sync pull error:", err);
+        if (showToast) notify("❌ មិនអាចទាញទិន្នន័យពី Cloud បាន", "error");
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    async function pushToCloud(showToast = true) {
+      try {
+        const payload = {
+          schoolCode: SCHOOL_CODE,
+          updatedAt: Date.now(),
+          updatedBy: "link1_principal",
+          stateJson: JSON.stringify(window.state || latestRoomData || {})
+        };
+        await setDoc(doc(db, roomPath), payload, { merge: true });
+        localStorage.setItem(`emis37_room_${SCHOOL_CODE}`, JSON.stringify(payload));
+        if (showToast) notify("☁️ រក្សាទុកទៅ Cloud រួចរាល់", "ok");
+      } catch (err) {
+        console.error("Sync push error:", err);
+        if (showToast) notify("❌ រក្សាទុកទៅ Cloud បរាជ័យ", "error");
+      }
+    }
+
+    function exportJsonBackup() {
+      const data = {
+        schoolCode: SCHOOL_CODE,
+        exportedAt: new Date().toISOString(),
+        room: latestRoomData,
+        classes: latestClassesMap,
+        state: window.state || null
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `emis37_${SCHOOL_CODE}_${Date.now()}.json`;
+      a.click();
+      notify("📥 នាំចេញឯកសារ .json រួចរាល់", "ok");
+    }
+
+    function importJsonBackup() {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".json,application/json";
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (parsed.state && window.state) window.state = { ...window.state, ...parsed.state };
+          if (parsed.classes) latestClassesMap = { ...latestClassesMap, ...parsed.classes };
+          await pushToCloud(false);
+          notify("📤 នាំចូល .json និង Sync ទៅ Cloud រួចរាល់", "ok");
+        } catch (_) {
+          notify("❌ ទម្រង់ឯកសារ .json មិនត្រឹមត្រូវ", "error");
+        }
+      };
+      input.click();
+    }
+
+    function renderSummaryTable(title, mode = "students") {
+      const rows = collectAllClassesSnapshot();
+      const sumTotal = rows.reduce((a, b) => a + b.total, 0);
+      const sumFemale = rows.reduce((a, b) => a + b.female, 0);
+      const sumMale = rows.reduce((a, b) => a + b.male, 0);
+
+      const bodyHtml = `
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="background:#1e3a8a;color:#fff;">
+              <th style="padding:8px;border:1px solid #cbd5e1;">ថ្នាក់</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">គ្រូបន្ទុក</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">ទូរស័ព្ទ</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">សិស្សសរុប</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">ស្រី</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">ប្រុស</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">បើកថ្នាក់</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows
+              .map(
+                (r) => `
+              <tr>
+                <td style="padding:7px;border:1px solid #cbd5e1;font-weight:700;">${r.label}</td>
+                <td style="padding:7px;border:1px solid #cbd5e1;">${r.teacher || "-"}</td>
+                <td style="padding:7px;border:1px solid #cbd5e1;">${r.phone || "-"}</td>
+                <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">${r.total}</td>
+                <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">${r.female}</td>
+                <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">${r.male}</td>
+                <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">
+                  <a href="${LINK2_BASE}?class=${encodeURIComponent(r.cid)}&school=${encodeURIComponent(SCHOOL_CODE)}" style="color:#1d4ed8;font-weight:700;">ចូល Link ២</a>
+                </td>
+              </tr>`
+              )
+              .join("")}
+            <tr style="background:#f1f5f9;font-weight:700;">
+              <td colspan="3" style="padding:8px;border:1px solid #cbd5e1;text-align:right;">សរុបរួម (${mode})</td>
+              <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${sumTotal}</td>
+              <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${sumFemale}</td>
+              <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${sumMale}</td>
+              <td style="padding:8px;border:1px solid #cbd5e1;"></td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+      openReportModal(`${title} — កូដសាលា ${SCHOOL_CODE}`, bodyHtml);
+    }
+
+    function handleButtonAction(text) {
+      const t = text.replace(/\s+/g, " ").trim();
+
+      if (t === "Sync" || t.includes("ធ្វើសមកាលកម្ម")) return pullFromCloud(true);
+      if (t === "Cloud" || t.includes("កំណត់ Cloud")) {
+        openReportModal(
+          "ស្ថានភាព Cloud សាលា",
+          `<p><b>Project ID:</b> ${FIREBASE_CFG.projectId}</p>
+           <p><b>School Code:</b> ${SCHOOL_CODE}</p>
+           <p><b>Firestore Path:</b> <code>${roomPath}</code></p>
+           <p><b>Auth Status:</b> ${auth.currentUser ? "Connected (Anonymous)" : "Connecting..."}</p>`
+        );
+        return;
+      }
+      if (t === "PLP") {
+        window.location.href = "https://plp.moeys.gov.kh/";
+        return;
+      }
+      if (t.includes("Open FullScreen")) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+        return;
+      }
+      if (t.includes("Exit FullScreen")) {
+        document.exitFullscreen?.().catch(() => {});
+        return;
+      }
+      if (t.includes("នាំចេញ") && t.includes("json")) return exportJsonBackup();
+      if (t.includes("នាំចូល") && t.includes("json")) return importJsonBackup();
+      if (t.includes("រក្សាទុក") || t.toLowerCase().includes("save")) return pushToCloud(true);
+      if (t.includes("សម្អាតទិន្នន័យចាស់")) {
+        if (confirm("តើអ្នកប្រាកដទេថាចង់សម្អាត Cache មូលដ្ឋានរបស់ Link ទី១? (ទិន្នន័យលើ Cloud នៅរក្សាដដែល)")) {
+          localStorage.removeItem(`emis37_room_${SCHOOL_CODE}`);
+          pullFromCloud(true);
+        }
+        return;
+      }
+      if (t.includes("បិទ") || t.toLowerCase().includes("exit")) {
+        window.location.href = `${window.location.pathname}?school=${encodeURIComponent(SCHOOL_CODE)}`;
+        return;
+      }
+      if (t.includes("ដំឡើងថ្នាក់សិស្សគ្រប់ថ្នាក់")) {
+        pullFromCloud(true);
+        return;
+      }
+      if (t.includes("អត្ថមានគ្រូ")) return renderSummaryTable("ស្រង់អវត្តមានគ្រូ", "teacher_attendance");
+      if (t.includes("បញ្ជីសិស្ស") || t.includes("ពិន្ទុ") || t.includes("របាយការណ៍")) {
+        return renderSummaryTable(t, "summary");
+      }
+    }
+
+    function wireAllButtons() {
+      document.addEventListener(
+        "click",
+        (e) => {
+          const btn = e.target.closest("button, [role='button']");
+          if (!btn) return;
+          if (btn.closest("#emis37-report-modal, #emis37-modal-bg, #emis37-blue-classes-panel")) return;
+
+          // កុំប៉ះប៊ូតុងថ្នាក់ទាំង ៨ ដែលបើក Link ទី២ លើផ្ទាំងដដែល
+          const onclickAttr = btn.getAttribute("onclick") || "";
+          const match = onclickAttr.match(/openClassroomScreen\(\s*['"]([^'"]+)['"]\s*\)/);
+          if (match) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            window.location.assign(`${LINK2_BASE}?class=${encodeURIComponent(match[1])}&school=${encodeURIComponent(SCHOOL_CODE)}`);
+            return;
+          }
+
+          const label = (btn.textContent || "").trim();
+          const hasNativeHandler = Boolean(onclickAttr) || btn.dataset.emisWired === "1";
+          if (!hasNativeHandler && label) {
+            btn.dataset.emisWired = "1";
+            handleButtonAction(label);
+          }
+        },
+        true
+      );
+    }
+
+    async function startRealtimeCloud() {
+      try { await setPersistence(auth, browserLocalPersistence); } catch (_) {}
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) {
+          try { await signInAnonymously(auth); } catch (_) {}
+          return;
+        }
+        await pullFromCloud(false);
+        onSnapshot(doc(db, roomPath), (snap) => {
+          if (!snap.exists()) return;
+          latestRoomData = snap.data();
+          localStorage.setItem(`emis37_room_${SCHOOL_CODE}`, JSON.stringify(latestRoomData));
+        });
+      });
+    }
+
+    wireAllButtons();
+    startRealtimeCloud();
+  })();
+</script>
 </body>
 </html>
