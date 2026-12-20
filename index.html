@@ -14071,5 +14071,225 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
   })();
 
 </script>
+  <!-- Auto-Wire All 22 Dashboard Buttons on Link 1 (Legacy-First + Cloud) -->
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  const APP_ID = "thommamongkol-emis-v1";
+  const SCHOOL_CODE = (
+    new URLSearchParams(window.location.search).get("school") ||
+    window.state?.cloud?.schoolCode ||
+    "03130406021"
+  ).trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+
+  const ROOM_PATH = `artifacts/${APP_ID}/public/data/school_emis_rooms/${SCHOOL_CODE}`;
+  const CLASS_COL_PATH = `artifacts/${APP_ID}/public/data/emis45_classes`;
+
+  const CFG = {
+    apiKey: "AIzaSyAtgDN6HcnOxIe6X6WDrJkim-os5Zj-OgY",
+    authDomain: "thommamongkol-school27-b948d.firebaseapp.com",
+    projectId: "thommamongkol-school27-b948d",
+    storageBucket: "thommamongkol-school27-b948d.firebasestorage.app",
+    messagingSenderId: "715512358070",
+    appId: "1:715512358070:web:2a8bc1ac880e58bfb5f217"
+  };
+
+  const app = getApps().find(a => a.name === "emis37_dash_wire") || initializeApp(CFG, "emis37_dash_wire");
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // ផ្គូផ្គងឈ្មោះប៊ូតុងក្នុងរូប ទៅនឹងឈ្មោះអនុគមន៍ចាស់ដែលអាចមានស្រាប់
+  const BUTTON_HANDLERS = [
+    { match: "ថ្ងៃថ្មីបន្ទាប់", fns: ["nextDay", "stepDay", "shiftDate"], mode: "day", delta: 1 },
+    { match: "ខែថ្មីបន្ទាប់", fns: ["nextMonth", "stepMonth", "shiftMonth"], mode: "month", delta: 1 },
+    { match: "ឆ្នាំថ្មីបន្ទាប់", fns: ["nextYear", "stepYear", "shiftYear"], mode: "year", delta: 1 },
+    { match: "Sync", fns: ["syncSchoolCloudNow", "syncNow", "manualSync", "pullFromCloud"], mode: "sync" },
+    { match: "Cloud", fns: ["openCloudModal", "toggleCloudSettings", "showCloudPanel"], mode: "modal", title: "ស្ថានភាព Cloud សាលា", type: "cloud" },
+    { match: "PLP", fns: ["openPlpModal", "openPLP", "showPlpPanel"], mode: "modal", title: "ថ្នាលបឋម PLP", type: "plp" },
+
+    { match: "ព័ត៌មាននាយិកា", fns: ["openPrincipalModal", "editPrincipal", "showPrincipalInfo"], mode: "modal", title: "ព័ត៌មាននាយិកា", type: "principal" },
+    { match: "PRI", fns: ["openPriModal", "openPRI", "showPriReport"], mode: "modal", title: "ព័ត៌មាន PRI", type: "pri" },
+    { match: "សិស្សរៀនយឺតតាមខែសរុប", fns: ["openSlowLearnersModal", "showSlowLearners"], mode: "modal", title: "សិស្សរៀនយឺតតាមខែសរុប", type: "students" },
+    { match: "របាយការណ៍ប្រចាំខែសរុប", fns: ["openMonthlyReportModal", "showMonthlyReport"], mode: "modal", title: "របាយការណ៍ប្រចាំខែសរុប", type: "summary" },
+    { match: "សិស្សពិការសរុប", fns: ["openDisabledModal", "showDisabledStudents"], mode: "modal", title: "សិស្សពិការសរុប", type: "filter", flag: "isDisabled" },
+    { match: "វាស់កម្ពស់ និងទម្ងន់សរុប", fns: ["openHeightWeightModal", "showHealthSummary"], mode: "modal", title: "វាស់កម្ពស់ និងទម្ងន់សរុប", type: "summary" },
+    { match: "សិស្សពិគ្រោះសរុប", fns: ["openConsultModal", "showConsultStudents"], mode: "modal", title: "សិស្សពិគ្រោះសរុប", type: "students" },
+
+    { match: "ចំនួនគ្រូសរុប", fns: ["openTeachersModal", "showTeachersSummary"], mode: "modal", title: "ចំនួនគ្រូសរុប", type: "teachers" },
+    { match: "ចំនួនថ្នាក់សរុប", fns: ["openClassesModal", "showClassesSummary"], mode: "modal", title: "ចំនួនថ្នាក់សរុប", type: "classes" },
+    { match: "ស្រង់អត្តសញ្ញាណគ្រូប្រចាំខែ", fns: ["openTeacherMonthlyModal", "showTeacherMonthly"], mode: "modal", title: "ស្រង់អត្តសញ្ញាណគ្រូប្រចាំខែ", type: "teachers" },
+    { match: "មធ្យមភាគ ប្រចាំខែសរុប", fns: ["openMonthAvgModal", "showMonthAvg"], mode: "modal", title: "មធ្យមភាគ ប្រចាំខែសរុប", type: "summary" },
+    { match: "ស្រង់អត្តសញ្ញាណគ្រូប្រចាំឆ្នាំ", fns: ["openTeacherYearlyModal", "showTeacherYearly"], mode: "modal", title: "ស្រង់អត្តសញ្ញាណគ្រូប្រចាំឆ្នាំ", type: "teachers" },
+
+    { match: "ចំនួនសិស្សសរុប", fns: ["openStudentsTotalModal", "showStudentsSummary"], mode: "modal", title: "ចំនួនសិស្សសរុប", type: "students" },
+    { match: "មធ្យមភាគ ប្រចាំឆមាសសរុប", fns: ["openSemesterAvgModal", "showSemesterAvg"], mode: "modal", title: "មធ្យមភាគ ប្រចាំឆមាសសរុប", type: "summary" },
+    { match: "មធ្យមភាគសរុបប្រចាំឆ្នាំសិក្សា", fns: ["openYearAvgModal", "showYearAvg"], mode: "modal", title: "មធ្យមភាគសរុបប្រចាំឆ្នាំសិក្សា", type: "summary" },
+    { match: "ស្រង់អត្តសញ្ញាណគ្រូប្រចាំមាស", fns: ["openTeacherMonthModal", "showTeacherMonth"], mode: "modal", title: "ស្រង់អត្តសញ្ញាណគ្រូប្រចាំមាស", type: "teachers" },
+
+    { match: "បញ្ជីសិស្សឡើងថ្នាក់សរុប", fns: ["openPromotionModal", "showPromotionList"], mode: "modal", title: "បញ្ជីសិស្សឡើងថ្នាក់សរុប", type: "students" },
+    { match: "បញ្ជីសិស្សតាមភូមិសរុប", fns: ["openVillageModal", "showVillageList"], mode: "modal", title: "បញ្ជីសិស្សតាមភូមិសរុប", type: "students" },
+    { match: "ចាំពិន្ទុឆមាសសរុប", fns: ["openSemesterScoreModal", "showSemesterScore"], mode: "modal", title: "ចាំពិន្ទុឆមាសសរុប", type: "summary" },
+    { match: "ចាំពិន្ទុឆ្នាំសរុប", fns: ["openYearScoreModal", "showYearScore"], mode: "modal", title: "ចាំពិន្ទុឆ្នាំសរុប", type: "summary" },
+    { match: "បញ្ជីសិស្សត្រួតថ្នាក់សរុប", fns: ["openRepeaterModal", "showRepeaterList"], mode: "modal", title: "បញ្ជីសិស្សត្រួតថ្នាក់សរុប", type: "filter", flag: "isRepeater" }
+  ];
+
+  function ensureModal() {
+    if (document.getElementById("emis37-auto-modal")) return;
+    const el = document.createElement("div");
+    el.id = "emis37-auto-modal";
+    el.style.cssText = "position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,.65);z-index:99999;padding:16px;";
+    el.innerHTML = `
+      <div style="width:100%;max-width:780px;max-height:85vh;overflow:auto;background:#fff;border-radius:16px;padding:18px;font-family:'Siemreap',sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.35);">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
+          <h3 id="emis37-modal-title" style="margin:0;font-family:'Moul','Siemreap',sans-serif;font-size:15px;color:#0f172a;"></h3>
+          <button type="button" id="emis37-modal-close" style="border:none;background:#ef4444;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font-family:'Siemreap',sans-serif;">បិទ</button>
+        </div>
+        <div id="emis37-modal-body" style="font-size:13.5px;color:#1e293b;"></div>
+      </div>
+    `;
+    document.body.appendChild(el);
+    document.getElementById("emis37-modal-close").onclick = () => (el.style.display = "none");
+    el.onclick = (ev) => { if (ev.target === el) el.style.display = "none"; };
+  }
+
+  function collectClasses() {
+    const rawClasses = window.state?.classes || {};
+    return Object.entries(rawClasses).map(([id, c]) => {
+      const students = Array.isArray(c?.students) ? c.students : [];
+      const female = students.filter(s => (s.gender || "").includes("ស្រី")).length;
+      return {
+        id,
+        name: c?.name || id,
+        teacher: c?.teacher?.name || "",
+        phone: c?.teacher?.phone || "",
+        total: students.length,
+        female,
+        students
+      };
+    });
+  }
+
+  function openAutoModal(cfg) {
+    ensureModal();
+    const classes = collectClasses();
+    const totalStudents = classes.reduce((a, c) => a + c.total, 0);
+    const totalFemale = classes.reduce((a, c) => a + c.female, 0);
+    let html = "";
+
+    if (cfg.type === "cloud") {
+      html = `<p><b>Project ID:</b> ${CFG.projectId}</p><p><b>កូដសាលា:</b> ${SCHOOL_CODE}</p><p><b>Room Path:</b> <code>${ROOM_PATH}</code></p><p><b>Auth UID:</b> ${auth.currentUser?.uid || "កំពុងភ្ជាប់..."}</p>`;
+    } else if (cfg.type === "plp") {
+      html = `<p>ភ្ជាប់ទៅថ្នាលបឋម PLP សម្រាប់កូដសាលា <b>${SCHOOL_CODE}</b>។</p><a href="https://plp.moeys.gov.kh/" target="_blank" style="display:inline-block;padding:8px 14px;background:#2563eb;color:#fff;border-radius:8px;text-decoration:none;">បើកគេហទំព័រ PLP</a>`;
+    } else if (cfg.type === "principal" || cfg.type === "pri") {
+      const p = window.state?.principal || {};
+      html = `<p><b>នាយិកាសាលា:</b> ${p.name || "ម៉ែ ណារី"}</p><p><b>សាលា:</b> បឋមសិក្សា ធម្មមង្គល (${SCHOOL_CODE})</p>`;
+    } else if (cfg.type === "teachers" || cfg.type === "classes") {
+      html = `<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#f1f5f9;"><th style="border:1px solid #cbd5e1;padding:6px;">ថ្នាក់</th><th style="border:1px solid #cbd5e1;padding:6px;">គ្រូបន្ទុក</th><th style="border:1px solid #cbd5e1;padding:6px;">ទូរស័ព្ទ</th><th style="border:1px solid #cbd5e1;padding:6px;">សិស្សសរុប</th></tr></thead><tbody>${
+        classes.map(c => `<tr><td style="border:1px solid #cbd5e1;padding:6px;">${c.name}</td><td style="border:1px solid #cbd5e1;padding:6px;">${c.teacher || "-"}</td><td style="border:1px solid #cbd5e1;padding:6px;">${c.phone || "-"}</td><td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${c.total}</td></tr>`).join("") || `<tr><td colspan="4" style="padding:10px;text-align:center;">មិនទាន់មានទិន្នន័យថ្នាក់ពី Cloud</td></tr>`
+      }</tbody></table>`;
+    } else if (cfg.flag) {
+      const rows = [];
+      classes.forEach(c => c.students.forEach(s => { if (s?.[cfg.flag]) rows.push({ cls: c.name, name: s.name || "", gender: s.gender || "" }); }));
+      html = `<p><b>ចំនួនសរុប:</b> ${rows.length}</p><ul>${rows.map(r => `<li>${r.name} — ${r.gender} (${r.cls})</li>`).join("") || "<li>គ្មានទិន្នន័យ</li>"}</ul>`;
+    } else {
+      html = `<p><b>ចំនួនថ្នាក់:</b> ${classes.length} &nbsp;|&nbsp; <b>សិស្សសរុប:</b> ${totalStudents} (ស្រី: ${totalFemale})</p><p>ទិន្នន័យកំពុងធ្វើសមកាលកម្មជាមួយ Firebase Project <code>${CFG.projectId}</code>។</p>`;
+    }
+
+    document.getElementById("emis37-modal-title").textContent = cfg.title;
+    document.getElementById("emis37-modal-body").innerHTML = html;
+    document.getElementById("emis37-auto-modal").style.display = "flex";
+  }
+
+  function shiftDateInput(mode, delta) {
+    const input = document.querySelector("input[type='date']");
+    if (!input) return;
+    const d = input.value ? new Date(input.value + "T00:00:00") : new Date();
+    if (mode === "day") d.setDate(d.getDate() + delta);
+    if (mode === "month") d.setMonth(d.getMonth() + delta);
+    if (mode === "year") d.setFullYear(d.getFullYear() + delta);
+    input.value = d.toISOString().slice(0, 10);
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  async function pullAndMergeCloud() {
+    if (!auth.currentUser) {
+      try { await signInAnonymously(auth); } catch (_) {}
+    }
+    try {
+      const snap = await getDoc(doc(db, ROOM_PATH));
+      if (snap.exists() && window.state) {
+        const parsed = typeof snap.data()?.stateJson === "string" ? JSON.parse(snap.data().stateJson) : snap.data()?.stateJson;
+        if (parsed && typeof parsed === "object") {
+          window.state = { ...window.state, ...parsed, classes: { ...(window.state.classes || {}), ...(parsed.classes || {}) } };
+        }
+      }
+      if (typeof window.renderAllScreens === "function") window.renderAllScreens();
+    } catch (e) {
+      console.warn("Dashboard sync warning:", e);
+    }
+  }
+
+  function runLegacyOrFallback(cfg) {
+    for (const fnName of cfg.fns || []) {
+      if (typeof window[fnName] === "function") {
+        window[fnName]();
+        return true;
+      }
+    }
+    if (cfg.mode === "day" || cfg.mode === "month" || cfg.mode === "year") {
+      shiftDateInput(cfg.mode, cfg.delta || 1);
+      return true;
+    }
+    if (cfg.mode === "sync") {
+      pullAndMergeCloud();
+      return true;
+    }
+    if (cfg.mode === "modal") {
+      openAutoModal(cfg);
+      return true;
+    }
+    return false;
+  }
+
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest("button, [role='button']");
+    if (!btn || btn.closest("#emis37-auto-modal")) return;
+    const text = (btn.textContent || "").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    const cfg = BUTTON_HANDLERS.find(item => text === item.match || text.includes(item.match));
+    if (!cfg) return;
+    if (btn.getAttribute("onclick")) return; // ទុកឱ្យកូដចាស់ដំណើរការជាមុន
+    e.preventDefault();
+    runLegacyOrFallback(cfg);
+  });
+
+  onAuthStateChanged(auth, async (u) => {
+    if (!u) {
+      try { await signInAnonymously(auth); } catch (_) {}
+      return;
+    }
+    await pullAndMergeCloud();
+    onSnapshot(collection(db, CLASS_COL_PATH), (qs) => {
+      let changed = false;
+      qs.forEach((d) => {
+        const val = d.data();
+        if (val?.schoolCode === SCHOOL_CODE && val?.classId && window.state) {
+          window.state.classes = window.state.classes || {};
+          const prev = window.state.classes[val.classId] || {};
+          window.state.classes[val.classId] = {
+            ...prev,
+            id: val.classId,
+            teacher: { ...(prev.teacher || {}), name: val.teacherName || prev.teacher?.name || "", phone: val.teacherPhone || prev.teacher?.phone || "" },
+            students: Array.isArray(val.students) ? val.students : (prev.students || [])
+          };
+          changed = true;
+        }
+      });
+      if (changed && typeof window.renderAllScreens === "function") window.renderAllScreens();
+    });
+  });
+</script>
 </body>
 </html>
