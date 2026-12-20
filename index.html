@@ -13552,56 +13552,7 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     await syncClassesToFirestore();
   });
 </script>
-  <!-- Force Principal Dashboard (Page 1) on Return from Link 2 -->
-<script>
-  (function () {
-    function forcePrincipalPage1() {
-      const q = new URLSearchParams(window.location.search);
-      const wantPrincipal =
-        q.get("view") === "principal" ||
-        q.get("screen") === "1" ||
-        document.referrer.includes("thommak-mongkol-emis45");
-
-      if (!wantPrincipal) return;
-
-      try {
-        if (window.state && typeof window.state === "object") {
-          window.state.activeClass = null;
-          window.state.currentClass = null;
-          window.state.screen = "principal";
-          window.state.page = 1;
-        }
-      } catch (_) {}
-
-      // បិទ Modal / ផ្ទាំងគ្រូបង្រៀនដែលបើកចោល
-      [
-        "showPrincipalDashboard",
-        "openPrincipalScreen",
-        "showHomeScreen",
-        "goHome",
-        "renderAllScreens"
-      ].forEach((fnName) => {
-        if (typeof window[fnName] === "function") {
-          try { window[fnName](); } catch (_) {}
-        }
-      });
-
-      document.querySelectorAll("[data-screen], [id*='teacher'], [id*='classroom'], .modal.show").forEach((el) => {
-        const id = (el.id || "").toLowerCase();
-        if (id.includes("teacher") || id.includes("classroom") || id.includes("class-modal")) {
-          el.classList.add("hidden");
-          if (el.style) el.style.display = "none";
-        }
-      });
-    }
-
-    window.addEventListener("DOMContentLoaded", () => {
-      forcePrincipalPage1();
-      setTimeout(forcePrincipalPage1, 300);
-      setTimeout(forcePrincipalPage1, 1000);
-    });
-  })();
-</script>
+ 
   <!-- Force Principal Screen (Page 1) Over Teacher Screen (Page 2) -->
 <script>
   (function () {
