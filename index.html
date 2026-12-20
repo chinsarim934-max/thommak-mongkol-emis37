@@ -14070,5 +14070,269 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     startRealtimeCloud();
   })();
 </script>
+  <!-- Auto Monthly Slow-Learner Summary for Link 1 (thommak-mongkol-emis37) -->
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, setPersistence, browserLocalPersistence, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  (function () {
+    const APP_ID = "thommamongkol-emis-v1";
+    const FIREBASE_CFG = window.DEFAULT_SCHOOL_FIREBASE_CONFIG || {
+      apiKey: "AIzaSyAtgDN6HcnOxIe6X6WDrJkim-os5Zj-OgY",
+      authDomain: "thommamongkol-school27-b948d.firebaseapp.com",
+      projectId: "thommamongkol-school27-b948d",
+      storageBucket: "thommamongkol-school27-b948d.firebasestorage.app",
+      messagingSenderId: "715512358070",
+      appId: "1:715512358070:web:2a8bc1ac880e58bfb5f217"
+    };
+
+    const SCHOOL_CODE = (
+      new URLSearchParams(window.location.search).get("school") ||
+      window.state?.cloud?.schoolCode ||
+      "03130406021"
+    ).trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+
+    const CLASSES = [
+      { id: "k_mid", label: "មត្តេយ្យមធ្យម" },
+      { id: "k_high", label: "មធ្យមខ្ពស់" },
+      { id: "g1", label: "ថ្នាក់ទី១" },
+      { id: "g2", label: "ថ្នាក់ទី២" },
+      { id: "g3", label: "ថ្នាក់ទី៣" },
+      { id: "g4", label: "ថ្នាក់ទី៤" },
+      { id: "g5", label: "ថ្នាក់ទី៥" },
+      { id: "g6", label: "ថ្នាក់ទី៦" }
+    ];
+
+    const MONTHS = [
+      { key: "11", label: "វិច្ឆិកា" },
+      { key: "12", label: "ធ្នូ" },
+      { key: "01", label: "មករា" },
+      { key: "02", label: "កុម្ភៈ" },
+      { key: "03", label: "មីនា" },
+      { key: "04", label: "មេសា" },
+      { key: "05", label: "ឧសភា" },
+      { key: "06", label: "មិថុនា" },
+      { key: "07", label: "កក្កដា" }
+    ];
+
+    const roomPath = `artifacts/${APP_ID}/public/data/school_emis_rooms/${SCHOOL_CODE}`;
+    const app = getApps().find((a) => a.name === "emis37_slow_learner") || initializeApp(FIREBASE_CFG, "emis37_slow_learner");
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let roomCache = null;
+    let classDocsCache = {};
+
+    function isSlowLearner(stu) {
+      if (!stu || typeof stu !== "object") return false;
+      if (stu.isSlowLearner || stu.slowLearner || stu.isRepeater || stu.isRepeat) return true;
+      const note = String(stu.note || stu.remark || stu.status || "").toLowerCase();
+      return note.includes("រៀនយឺត") || note.includes("slow") || note.includes("ត្រួត");
+    }
+
+    function extractMonthKey(stu, roomObj) {
+      const raw = stu.slowMonth || stu.month || stu.updatedMonth || stu.date || roomObj?.month || "";
+      const s = String(raw);
+      for (const m of MONTHS) {
+        if (s.includes(`-${m.key}`) || s.includes(`/${m.key}`) || s === m.key || s.includes(m.label)) {
+          return m.key;
+        }
+      }
+      const curM = String(new Date().getMonth() + 1).padStart(2, "0");
+      return MONTHS.some((m) => m.key === curM) ? curM : "11";
+    }
+
+    async function loadAllData() {
+      try {
+        const roomSnap = await getDoc(doc(db, roomPath));
+        if (roomSnap.exists()) roomCache = roomSnap.data();
+      } catch (_) {}
+
+      for (const c of CLASSES) {
+        try {
+          const snap = await getDoc(doc(db, `artifacts/${APP_ID}/public/data/emis45_classes/${SCHOOL_CODE}_${c.id}`));
+          if (snap.exists()) classDocsCache[c.id] = snap.data();
+        } catch (_) {}
+      }
+    }
+
+    function buildSummaryMatrix() {
+      let roomParsed = null;
+      if (roomCache?.stateJson) {
+        try { roomParsed = JSON.parse(roomCache.stateJson); } catch (_) {}
+      }
+
+      const matrix = CLASSES.map((c) => {
+        const docData = classDocsCache[c.id] || {};
+        const roomClass = roomParsed?.classes?.[c.id] || window.state?.classes?.[c.id] || {};
+        const students =
+          (Array.isArray(docData.students) && docData.students.length ? docData.students : null) ||
+          roomClass.students ||
+          [];
+
+        const byMonth = {};
+        MONTHS.forEach((m) => { byMonth[m.key] = { total: 0, female: 0 }; });
+
+        let classTotal = 0;
+        let classFemale = 0;
+
+        students.forEach((stu) => {
+          if (!isSlowLearner(stu)) return;
+          const mk = extractMonthKey(stu, roomParsed);
+          const isFemale = String(stu.gender || "").includes("ស្រី");
+          byMonth[mk].total += 1;
+          if (isFemale) byMonth[mk].female += 1;
+          classTotal += 1;
+          if (isFemale) classFemale += 1;
+        });
+
+        return {
+          id: c.id,
+          label: c.label,
+          teacher: docData.teacherName || roomClass.teacher?.name || "",
+          byMonth,
+          total: classTotal,
+          female: classFemale
+        };
+      });
+
+      const monthTotals = {};
+      MONTHS.forEach((m) => {
+        monthTotals[m.key] = matrix.reduce((sum, r) => sum + r.byMonth[m.key].total, 0);
+      });
+      const grandTotal = matrix.reduce((sum, r) => sum + r.total, 0);
+      const grandFemale = matrix.reduce((sum, r) => sum + r.female, 0);
+
+      return { matrix, monthTotals, grandTotal, grandFemale };
+    }
+
+    function ensureModal() {
+      if (document.getElementById("emis37-slow-modal")) return;
+      const modal = document.createElement("div");
+      modal.id = "emis37-slow-modal";
+      modal.style.cssText = `
+        position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+        background:rgba(2,6,23,.68);z-index:100001;padding:16px;
+      `;
+      modal.innerHTML = `
+        <div style="width:100%;max-width:1040px;max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:20px;font-family:'Siemreap',sans-serif;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;font-family:'Moul','Siemreap',sans-serif;font-size:15px;color:#0f172a;">សិស្សរៀនយឺតតាមខែសរុប</h3>
+              <div style="font-size:12px;color:#475569;">សាលាបឋមសិក្សា ធម្មមង្គល • កូដសាលា ${SCHOOL_CODE} • Cloud Sync</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="emis37-slow-csv" style="padding:7px 12px;border:none;border-radius:8px;background:#16a34a;color:#fff;cursor:pointer;font-family:'Siemreap',sans-serif;">ទាញយក CSV</button>
+              <button type="button" id="emis37-slow-print" style="padding:7px 12px;border:none;border-radius:8px;background:#1d4ed8;color:#fff;cursor:pointer;font-family:'Siemreap',sans-serif;">បោះពុម្ព / PDF</button>
+              <button type="button" id="emis37-slow-close" style="padding:7px 12px;border:none;border-radius:8px;background:#e2e8f0;color:#0f172a;cursor:pointer;font-family:'Siemreap',sans-serif;">បិទ</button>
+            </div>
+          </div>
+          <div id="emis37-slow-content"></div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      document.getElementById("emis37-slow-close").onclick = () => (modal.style.display = "none");
+      modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
+      document.getElementById("emis37-slow-print").onclick = () => window.print();
+    }
+
+    async function openSlowLearnerSummary() {
+      ensureModal();
+      await loadAllData();
+      const { matrix, monthTotals, grandTotal, grandFemale } = buildSummaryMatrix();
+
+      const rowsHtml = matrix.map((r) => `
+        <tr>
+          <td style="padding:7px;border:1px solid #cbd5e1;font-weight:700;">${r.label}</td>
+          <td style="padding:7px;border:1px solid #cbd5e1;">${r.teacher || "-"}</td>
+          ${MONTHS.map((m) => `<td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">${r.byMonth[m.key].total}</td>`).join("")}
+          <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;font-weight:700;background:#eff6ff;">${r.total}</td>
+          <td style="padding:7px;border:1px solid #cbd5e1;text-align:center;">${r.female}</td>
+        </tr>
+      `).join("");
+
+      const footHtml = `
+        <tr style="background:#f1f5f9;font-weight:700;">
+          <td colspan="2" style="padding:8px;border:1px solid #cbd5e1;text-align:right;">សរុបប្រចាំខែ</td>
+          ${MONTHS.map((m) => `<td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${monthTotals[m.key]}</td>`).join("")}
+          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;background:#dbeafe;">${grandTotal}</td>
+          <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${grandFemale}</td>
+        </tr>
+      `;
+
+      document.getElementById("emis37-slow-content").innerHTML = `
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="background:#1e3a8a;color:#fff;">
+              <th style="padding:8px;border:1px solid #cbd5e1;">ថ្នាក់</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">គ្រូបន្ទុក</th>
+              ${MONTHS.map((m) => `<th style="padding:8px;border:1px solid #cbd5e1;">${m.label}</th>`).join("")}
+              <th style="padding:8px;border:1px solid #cbd5e1;">សរុប</th>
+              <th style="padding:8px;border:1px solid #cbd5e1;">ស្រី</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}${footHtml}</tbody>
+        </table>
+      `;
+
+      document.getElementById("emis37-slow-csv").onclick = () => {
+        const headers = ["ថ្នាក់", "គ្រូបន្ទុក", ...MONTHS.map((m) => m.label), "សរុប", "ស្រី"];
+        const lines = [
+          headers.join(","),
+          ...matrix.map((r) => [
+            `"${r.label}"`,
+            `"${r.teacher || ""}"`,
+            ...MONTHS.map((m) => r.byMonth[m.key].total),
+            r.total,
+            r.female
+          ].join(",")),
+          [
+            `"សរុបប្រចាំខែ"`,
+            `""`,
+            ...MONTHS.map((m) => monthTotals[m.key]),
+            grandTotal,
+            grandFemale
+          ].join(",")
+        ];
+        const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `slow_learners_monthly_${SCHOOL_CODE}.csv`;
+        a.click();
+      };
+
+      document.getElementById("emis37-slow-modal").style.display = "flex";
+    }
+
+    window.openSlowLearnerSummary = openSlowLearnerSummary;
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button, [role='button'], a");
+      if (!btn) return;
+      const txt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt.includes("រៀនយឺត") && (txt.includes("ខែ") || txt.includes("សរុប"))) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        openSlowLearnerSummary();
+      }
+    }, true);
+
+    (async () => {
+      try { await setPersistence(auth, browserLocalPersistence); } catch (_) {}
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) {
+          try { await signInAnonymously(auth); } catch (_) {}
+          return;
+        }
+        await loadAllData();
+        onSnapshot(doc(db, roomPath), (snap) => {
+          if (snap.exists()) roomCache = snap.data();
+        });
+      });
+    })();
+  })();
+</script>
 </body>
 </html>
