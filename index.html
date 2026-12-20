@@ -15394,5 +15394,31 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     true
   );
 </script>
+<!-- Guard renderScreen1 null textContent & keep Principal Save working -->
+<script>
+  (function () {
+    function patchRenderScreen1() {
+      const orig = window.renderScreen1;
+      if (typeof orig !== "function" || orig.__emis37Guarded) return;
+
+      window.renderScreen1 = function (...args) {
+        try {
+          return orig.apply(this, args);
+        } catch (err) {
+          if (String(err && err.message || "").includes("textContent")) {
+            console.warn("Guarded renderScreen1 null textContent:", err.message);
+            return;
+          }
+          throw err;
+        }
+      };
+      window.renderScreen1.__emis37Guarded = true;
+    }
+
+    patchRenderScreen1();
+    window.addEventListener("DOMContentLoaded", patchRenderScreen1);
+    window.addEventListener("load", () => setTimeout(patchRenderScreen1, 200));
+  })();
+</script>
 </body>
 </html>
