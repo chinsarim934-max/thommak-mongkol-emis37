@@ -13553,25 +13553,32 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
   });
  
 </script>
-  <!-- Safe Principal Screen (Page 1) Guard - No Freeze -->
+ <!-- Always Open Link 1 on Principal Dashboard (Page 1) First -->
 <script>
   (function () {
-    const q = new URLSearchParams(window.location.search);
-    const shouldForcePage1 =
-      q.get("view") === "principal" ||
-      q.get("screen") === "1" ||
-      document.referrer.includes("thommak-mongkol-emis45");
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("forcePage2") === "1") return;
 
-    if (!shouldForcePage1) return;
+    // សម្អាត key ចាស់ដែលបង្ខំឱ្យបើកផ្ទាំងថ្នាក់/គ្រូពេលចាប់ផ្តើម
+    try {
+      [
+        "emis37_active_screen",
+        "emis37_current_view",
+        "emis37_active_class",
+        "emis_active_screen",
+        "activeScreen",
+        "currentScreen"
+      ].forEach((k) => {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      });
+    } catch (_) {}
 
-    let locked = false;
-    let observer = null;
-    let runs = 0;
+    let appliedCount = 0;
 
-    function showPrincipalScreenOnce() {
-      if (locked || runs >= 6) return;
-      locked = true;
-      runs++;
+    function forcePage1Once() {
+      if (appliedCount >= 5) return;
+      appliedCount++;
 
       try {
         if (window.state && typeof window.state === "object") {
@@ -13581,72 +13588,62 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
           window.state.screen = "principal";
           window.state.page = 1;
         }
+      } catch (_) {}
 
-        const candidates = Array.from(
-          document.querySelectorAll("section, main, [id*='screen'], [id*='page'], [id*='view'], [id*='panel']")
-        );
-        let principalEl = null;
-        const teacherEls = [];
-
-        for (const el of candidates) {
-          if (el.id === "emis37-class-mgr" || el.closest("#emis37-class-mgr")) continue;
-          const txt = el.textContent || "";
-          const hasPrincipalTitle = txt.includes("កម្មវិធីគ្រប់គ្រងទិន្នន័យសាលារៀន") && txt.includes("នាយិកា");
-          const hasTeacherOnlyUI =
-            (txt.includes("ព័ត៌មានគ្រូ") && txt.includes("ប្រវត្តិរូបសិស្ស") && txt.includes("កាតសិស្ស")) ||
-            (txt.includes("ព័ត៌មានគ្រូ") && txt.includes("ប័ណ្ណសរសើរ"));
-
-          if (hasPrincipalTitle && !hasTeacherOnlyUI && (!principalEl || el.innerText.length < principalEl.innerText.length)) {
-            principalEl = el;
-          }
-          if (hasTeacherOnlyUI && !hasPrincipalTitle) {
-            teacherEls.push(el);
-          }
+      // ព្យាយាមហៅអនុគមន៍បង្ហាញផ្ទាំងនាយក/ផ្ទាំងទី១ បើមាន
+      [
+        "showPrincipalDashboard",
+        "openPrincipalScreen",
+        "showPrincipalScreen",
+        "showHomeScreen",
+        "goHome"
+      ].forEach((fn) => {
+        if (typeof window[fn] === "function") {
+          try { window[fn](); } catch (_) {}
         }
+      });
 
-        teacherEls.forEach((el) => {
-          if (el.style.display !== "none") {
-            el.classList.add("hidden");
-            el.style.setProperty("display", "none", "important");
-          }
-        });
+      // បិទផ្ទាំង/Modal គ្រូដែលបើកជាន់ពីលើ ហើយបើកផ្ទាំងនាយក
+      const candidates = Array.from(
+        document.querySelectorAll("section, main, [id*='screen'], [id*='page'], [id*='view'], [id*='panel']")
+      );
+      let principalEl = null;
+      const teacherEls = [];
 
-        if (principalEl) {
-          principalEl.classList.remove("hidden");
-          if (principalEl.style.display !== "block") {
-            principalEl.style.setProperty("display", "block", "important");
-          }
+      for (const el of candidates) {
+        if (el.id === "emis37-class-mgr" || el.closest("#emis37-class-mgr")) continue;
+        const txt = el.textContent || "";
+        const isPrincipal = txt.includes("កម្មវិធីគ្រប់គ្រងទិន្នន័យសាលារៀន") && txt.includes("នាយិកា");
+        const isTeacherOnly =
+          (txt.includes("ព័ត៌មានគ្រូ") && txt.includes("ប្រវត្តិរូបសិស្ស") && txt.includes("កាតសិស្ស")) ||
+          (txt.includes("ព័ត៌មានគ្រូ") && txt.includes("ប័ណ្ណសរសើរ"));
+
+        if (isPrincipal && !isTeacherOnly && (!principalEl || el.innerText.length < principalEl.innerText.length)) {
+          principalEl = el;
         }
-      } finally {
-        setTimeout(() => {
-          locked = false;
-        }, 120);
+        if (isTeacherOnly && !isPrincipal) {
+          teacherEls.push(el);
+        }
+      }
+
+      teacherEls.forEach((el) => {
+        el.classList.add("hidden");
+        el.style.setProperty("display", "none", "important");
+      });
+
+      if (principalEl) {
+        principalEl.classList.remove("hidden");
+        principalEl.style.setProperty("display", "block", "important");
       }
     }
 
     window.addEventListener("DOMContentLoaded", () => {
-      showPrincipalScreenOnce();
-      setTimeout(showPrincipalScreenOnce, 400);
-      setTimeout(showPrincipalScreenOnce, 1200);
-    });
-
-    window.addEventListener("load", () => {
-      showPrincipalScreenOnce();
-      observer = new MutationObserver(() => {
-        if (runs < 6) showPrincipalScreenOnce();
-        else if (observer) observer.disconnect();
-      });
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["class", "style"]
-      });
-      setTimeout(() => {
-        if (observer) observer.disconnect();
-      }, 2500);
+      forcePage1Once();
+      setTimeout(forcePage1Once, 350);
+      setTimeout(forcePage1Once, 1100);
     });
   })();
+
 </script>
 </body>
 </html>
