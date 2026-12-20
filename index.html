@@ -14744,5 +14744,366 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     }, true);
   })();
 </script>
+<!-- Principal Info & School Admin Bridge (Matched to Screenshot 2026-12-20 115544.png) -->
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  const APP_ID = "thommamongkol-emis-v1";
+  const CFG = {
+    apiKey: "AIzaSyAtgDN6HcnOxIe6X6WDrJkim-os5Zj-OgY",
+    authDomain: "thommamongkol-school27-b948d.firebaseapp.com",
+    projectId: "thommamongkol-school27-b948d",
+    storageBucket: "thommamongkol-school27-b948d.firebasestorage.app",
+    messagingSenderId: "715512358070",
+    appId: "1:715512358070:web:2a8bc1ac880e58bfb5f217"
+  };
+
+  const app = getApps().find(a => a.name === "emis37_principal_wire") || initializeApp(CFG, "emis37_principal_wire");
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  const SCHOOL_CODE_DEFAULT = (
+    new URLSearchParams(window.location.search).get("school") ||
+    window.state?.cloud?.schoolCode ||
+    "03130406021"
+  ).trim();
+
+  const CALENDAR_PERIODS = [
+    ["ដើមឆ្នាំសិក្សា", "2026", "01-11-2026", "ធម្មមង្គល", "ថ្ងៃ អាទិត្យ ១១ កើត ខែកត្តិក ឆ្នាំមមី អដ្ឋស័ក ព.ស. ២៥៧០"],
+    ["ខែ វិច្ឆិកា", "2026", "30-11-2026", "ធម្មមង្គល", "ថ្ងៃ ច័ន្ទ ១១ កើត ខែកត្តិក ឆ្នាំមមី អដ្ឋស័ក ព.ស. ២៥៧០"],
+    ["ខែ ធ្នូ", "2026", "08-12-2026", "ធម្មមង្គល", "ថ្ងៃ អង្គារ ៤ រោច ខែមិគសិរ ឆ្នាំមមី អដ្ឋស័ក ព.ស. ២៥៧០"],
+    ["ខែ មករា", "2027", "31-01-2027", "ធម្មមង្គល", "ថ្ងៃ អាទិត្យ ១៤ កើត ខែបុស្ស ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧០"],
+    ["ខែ កុម្ភៈ", "2027", "28-02-2027", "ធម្មមង្គល", "ថ្ងៃ អាទិត្យ ១២ កើត ខែមាឃ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧០"],
+    ["ខែ មីនា", "2027", "31-03-2027", "ធម្មមង្គល", "ថ្ងៃ ពុធ ១៤ កើត ខែផល្គុន ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧០"],
+    ["ខែ មេសា", "2027", "30-04-2027", "ធម្មមង្គល", "ថ្ងៃ សុក្រ ១៤ កើត ខែចេត្រ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧០"],
+    ["ខែ ឧសភា", "2027", "31-05-2027", "ធម្មមង្គល", "ថ្ងៃ ច័ន្ទ ១៥ កើត ខែពិសាខ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"],
+    ["ខែ មិថុនា", "2027", "30-06-2027", "ធម្មមង្គល", "ថ្ងៃ ពុធ ១ រោច ខែជេស្ឋ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"],
+    ["ខែ កក្កដា", "2027", "31-07-2027", "ធម្មមង្គល", "ថ្ងៃ សៅរ៍ ២ រោច ខែអាសាឍ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"],
+    ["ខែ សីហា", "2027", "31-08-2027", "ធម្មមង្គល", "ថ្ងៃ អង្គារ ៤ រោច ខែស្រាពណ៍ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"],
+    ["ខែ កញ្ញា", "2027", "30-09-2027", "ធម្មមង្គល", "ថ្ងៃ ព្រហស្បតិ៍ ៤ រោច ខែភទ្របទ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"],
+    ["ខែ តុលា", "2027", "31-10-2027", "ធម្មមង្គល", "ថ្ងៃ អាទិត្យ ៦ រោច ខែអស្សុជ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"],
+    ["ឆមាសទី១", "2027", "15-03-2027", "ធម្មមង្គល", "ថ្ងៃ ច័ន្ទ ១២ រោច ខែផល្គុន ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧០"],
+    ["ឆមាសទី២", "2027", "25-08-2027", "ធម្មមង្គល", "ថ្ងៃ ពុធ ១៣ កើត ខែស្រាពណ៍ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"],
+    ["ប្រចាំឆ្នាំសិក្សា", "2027", "30-09-2027", "ធម្មមង្គល", "ថ្ងៃ ព្រហស្បតិ៍ ៤ រោច ខែភទ្របទ ឆ្នាំមមី នព្វស័ក ព.ស. ២៥៧១"]
+  ];
+
+  function getDefaults() {
+    const saved = window.state?.principalAdmin || {};
+    return {
+      province: "តាកែវ",
+      district: "ត្រាំកក់",
+      commune: "ញ៉ែងញ៉ង",
+      village: "ភូមិអង្គតាសោម",
+      cluster: "សំណាប",
+      schoolName: "ធម្មមង្គល",
+      schoolCode: SCHOOL_CODE_DEFAULT,
+      principalName: "ម៉ែ ណារី",
+      gender: "ស្រី",
+      phone: "0965251514",
+      staffId: "198011045",
+      dob: "15-04-1980",
+      startWork: "01-10-2002",
+      academicYear: "២០២៦ ~ ២០២៧",
+      rankCode: "ន.១",
+      certCode: "030098765",
+      photoData: "",
+      stampData: "",
+      signData: "",
+      logoData: "",
+      ...saved
+    };
+  }
+
+  function calcAgeAndRetirement(dobStr, startStr) {
+    const parseY = (s) => {
+      const m = String(s || "").match(/(\d{4})/);
+      return m ? Number(m[1]) : null;
+    };
+    const by = parseY(dobStr);
+    const sy = parseY(startStr);
+    const nowY = 2026;
+    const age = by ? Math.max(0, nowY - by) : 46;
+    const service = sy ? Math.max(0, nowY - sy) : 24;
+    const retire = by ? by + 60 : 2040;
+    return { age, service, retire };
+  }
+
+  function ensurePrincipalModal() {
+    if (document.getElementById("emis37-pri-modal")) return;
+    const style = document.createElement("style");
+    style.id = "emis37-pri-style";
+    style.textContent = `
+      #emis37-pri-modal { position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,.75);z-index:99999;padding:12px; }
+      #emis37-pri-sheet { width:100%;max-width:1180px;max-height:93vh;overflow:auto;background:#fff;border-radius:14px;border:3px solid #1e3a8a;font-family:"Siemreap",sans-serif; }
+      #emis37-pri-top { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;background:linear-gradient(90deg,#1e3a8a,#1d4ed8);color:#fff; }
+      #emis37-pri-top button { border:none;border-radius:8px;padding:6px 11px;cursor:pointer;font-family:"Siemreap",sans-serif;font-size:12px;color:#fff;background:#0f766e; }
+      #emis37-pri-body { padding:18px 22px 28px; }
+      .pri-banner { background:#7e22ce;color:#fff;text-align:center;padding:8px;border-radius:10px;font-family:"Moul","Siemreap",sans-serif;font-size:14px;margin-bottom:12px; }
+      .pri-table { width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px; }
+      .pri-table th,.pri-table td { border:1px solid #cbd5e1;padding:8px 10px;vertical-align:middle; }
+      .pri-table input,.pri-table select { padding:5px 8px;border:1px solid #94a3b8;border-radius:6px;font-family:"Siemreap",sans-serif; }
+      .pri-cal-title { background:#0ea5e9;color:#fff;text-align:center;padding:8px;border-radius:10px;font-family:"Moul","Siemreap",sans-serif;font-size:14px;margin:14px 0 10px; }
+      .pri-cal-table { width:100%;border-collapse:collapse;font-size:12.5px; }
+      .pri-cal-table th { background:#0f4c81;color:#fff;border:1px solid #cbd5e1;padding:7px; }
+      .pri-cal-table td { border:1px solid #cbd5e1;padding:7px;vertical-align:top; }
+      @media print {
+        body > *:not(#emis37-pri-modal) { display:none !important; }
+        #emis37-pri-modal { position:static;display:block !important;background:none;padding:0; }
+        #emis37-pri-top { display:none !important; }
+        #emis37-pri-sheet { border:none;max-height:none; }
+      }
+    `;
+    document.head.appendChild(style);
+
+    const modal = document.createElement("div");
+    modal.id = "emis37-pri-modal";
+    modal.innerHTML = `
+      <div id="emis37-pri-sheet">
+        <div id="emis37-pri-top">
+          <div style="font-family:'Moul','Siemreap',sans-serif;font-size:13px;">MoEYS EMIS • ព័ត៌មាននាយិកា និងការកំណត់រដ្ឋបាលសាលា</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" id="pri-save-btn" style="background:#16a34a;font-weight:700;">រក្សាទុកព័ត៌មាន</button>
+            <button type="button" data-pri-act="print-p">Print បញ្ឈរ</button>
+            <button type="button" data-pri-act="print-l">Print ផ្តេក</button>
+            <button type="button" data-pri-act="word">ទាញជា Word</button>
+            <button type="button" data-pri-act="csv">ទាញយក Excel/CSV</button>
+            <button type="button" data-pri-act="close" style="background:#dc2626;font-weight:700;">× បិទផ្ទាំង</button>
+          </div>
+        </div>
+        <div id="emis37-pri-body"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    modal.addEventListener("click", (e) => {
+      const act = e.target?.dataset?.priAct;
+      if (!act) return;
+      if (act === "close") modal.style.display = "none";
+      if (act === "print-p" || act === "print-l") {
+        const prev = document.getElementById("pri-orient-style");
+        if (prev) prev.remove();
+        const st = document.createElement("style");
+        st.id = "pri-orient-style";
+        st.textContent = `@page { size: A4 ${act === "print-l" ? "landscape" : "portrait"}; margin: 10mm; }`;
+        document.head.appendChild(st);
+        window.print();
+      }
+      if (act === "word") {
+        const html = `<html><head><meta charset="utf-8"></head><body>${document.getElementById("emis37-pri-body").innerHTML}</body></html>`;
+        const blob = new Blob([html], { type: "application/msword" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `principal_info_${SCHOOL_CODE_DEFAULT}.doc`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+      if (act === "csv") {
+        const rows = Array.from(document.querySelectorAll(".pri-cal-table tr")).map(tr =>
+          Array.from(tr.children).map(td => `"${(td.textContent || "").trim().replace(/"/g, '""')}"`).join(",")
+        );
+        const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `school_calendar_${SCHOOL_CODE_DEFAULT}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+    });
+  }
+
+  function bindUpload(btnId, stateKey) {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.onclick = () => {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = "image/png,image/jpeg,image/webp";
+      inp.onchange = () => {
+        const file = inp.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          window.state = window.state || {};
+          window.state.principalAdmin = window.state.principalAdmin || getDefaults();
+          window.state.principalAdmin[stateKey] = String(reader.result || "");
+          alert("បានផ្ទុករូបភាពរួចរាល់ (ចុច រក្សាទុកព័ត៌មាន ដើម្បី Sync ទៅ Cloud)។");
+        };
+        reader.readAsDataURL(file);
+      };
+      inp.click();
+    };
+  }
+
+  window.openPrincipalModal = function () {
+    ensurePrincipalModal();
+    const d = getDefaults();
+    const info = calcAgeAndRetirement(d.dob, d.startWork);
+
+    const calRowsHtml = CALENDAR_PERIODS.map(([label, yr, dt, loc, lunar]) => `
+      <tr>
+        <td style="background:#0f4c81;color:#f59e0b;font-weight:700;width:155px;">${label}</td>
+        <td style="background:#0369a1;color:#fff;text-align:center;width:70px;font-weight:700;">${yr}</td>
+        <td>
+          <input value="${dt}" style="width:105px;" />
+          <input value="${loc}" style="width:110px;margin-left:6px;" />
+          <div style="margin-top:6px;color:#0f4c81;font-size:12px;">${lunar}<br/>ធ្វើនៅ ${loc} ថ្ងៃទី${dt.slice(0,2)} ខែ${label.replace(/^ខែ\s*/,"")} ឆ្នាំ${yr}</div>
+        </td>
+      </tr>
+    `).join("");
+
+    document.getElementById("emis37-pri-body").innerHTML = `
+      <div class="pri-banner">សូមបំពេញ តាមជំហានខាងក្រោម ដើម្បីដំណើរការកម្មវិធី</div>
+      <table class="pri-table">
+        <tr>
+          <td style="width:160px;background:#f3e8ff;font-weight:700;">១. រដ្ឋបាល :</td>
+          <td>
+            រដ្ឋបាលខេត្ត/ក្រុង ៖ <input id="pri-prov" value="${d.province}" style="width:130px;" />
+            &nbsp;&nbsp; រដ្ឋបាលស្រុក ៖ <input id="pri-dist" value="${d.district}" style="width:130px;" /><br/><br/>
+            រដ្ឋបាលឃុំ/សង្កាត់ ៖ <input id="pri-comm" value="${d.commune}" style="width:130px;" />
+            &nbsp;&nbsp; ភូមិ ៖ <input id="pri-vill" value="${d.village}" style="width:160px;" />
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f3e8ff;font-weight:700;">២. កម្រង :</td>
+          <td>កម្រងសាលារៀន ៖ <input id="pri-clus" value="${d.cluster}" style="width:150px;" /></td>
+        </tr>
+        <tr>
+          <td style="background:#f3e8ff;font-weight:700;">៣. ស្ថាប័ន :</td>
+          <td>
+            សាលាបឋមសិក្សា <input id="pri-sch" value="${d.schoolName}" style="width:150px;color:#15803d;font-weight:700;" />
+            &nbsp;&nbsp; លេខកូដសាលា ៖ <input id="pri-code" value="${d.schoolCode}" style="width:140px;color:#1d4ed8;font-weight:700;" />
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f3e8ff;font-weight:700;">៤. នាយិកាសាលា :</td>
+          <td>
+            ឈ្មោះ ៖ <input id="pri-name" value="${d.principalName}" style="width:150px;color:#15803d;font-weight:700;" />
+            | ភេទ ៖ <select id="pri-gen"><option ${d.gender==="ស្រី"?"selected":""}>ស្រី</option><option ${d.gender==="ប្រុស"?"selected":""}>ប្រុស</option></select>
+            | ទូរស័ព្ទ ៖ <input id="pri-phone" value="${d.phone}" style="width:130px;color:#15803d;" />
+            | អត្តលេខមន្ត្រី ៖ <input id="pri-staff" value="${d.staffId}" style="width:130px;color:#1d4ed8;" />
+            <div style="margin-top:8px;text-align:center;font-size:12px;color:#334155;">
+              ថ្ងៃខែឆ្នាំកំណើត | អាយុ | ថ្ងៃខែឆ្នាំចូលបម្រើការងារ | រយៈពេលបម្រើការងារ | ឆ្នាំចូលនិវត្តន៍ (៦០ឆ្នាំ)<br/>
+              <input id="pri-dob" value="${d.dob}" style="width:105px;color:#1d4ed8;" /> |
+              <b style="color:#15803d;">${info.age} ឆ្នាំ</b> |
+              <input id="pri-start" value="${d.startWork}" style="width:105px;color:#1d4ed8;" /> |
+              <b style="color:#15803d;">${info.service} ឆ្នាំ</b> |
+              <b style="color:#dc2626;">ឆ្នាំ ${info.retire}</b>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f3e8ff;font-weight:700;">៥. ឆ្នាំសិក្សា & កាំប្រាក់ :</td>
+          <td>
+            <b style="color:#15803d;">ឆ្នាំសិក្សា ${d.academicYear}</b>
+            &nbsp;&nbsp;&nbsp;&nbsp; កាំប្រាក់ ៖ <input id="pri-rank" value="${d.rankCode}" style="width:90px;color:#1d4ed8;" />
+            | អត្តសញ្ញាណប័ណ្ណ ៖ <input id="pri-cert" value="${d.certCode}" style="width:130px;color:#1d4ed8;" />
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f3e8ff;font-weight:700;">៦. រូបថត & ត្រា :</td>
+          <td style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="pri-up-photo" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:7px 12px;cursor:pointer;">Upload រូបថតនាយិកា</button>
+            <button type="button" id="pri-up-stamp" style="background:#b91c1c;color:#fff;border:none;border-radius:8px;padding:7px 12px;cursor:pointer;">Upload ត្រាសាលា (PNG)</button>
+            <button type="button" id="pri-up-sign" style="background:#15803d;color:#fff;border:none;border-radius:8px;padding:7px 12px;cursor:pointer;">Upload ហត្ថលេខា (PNG)</button>
+            <button type="button" id="pri-up-logo" style="background:#d97706;color:#fff;border:none;border-radius:8px;padding:7px 12px;cursor:pointer;">Upload Logo MoEYS</button>
+          </td>
+        </tr>
+      </table>
+
+      <div class="pri-cal-title">តារាងកំណត់កាលបរិច្ឆេទប្រចាំខែ (បម្លែងចន្ទគតិ និងសុរិយគតិស្វ័យប្រវត្តិ)</div>
+      <table class="pri-cal-table">
+        <thead>
+          <tr><th>ខែ / ដំណាក់កាល</th><th>ឆ្នាំ</th><th>កាលបរិច្ឆេទសកល (dd-mm-yyyy) & ទីតាំង</th></tr>
+        </thead>
+        <tbody>${calRowsHtml}</tbody>
+      </table>
+    `;
+
+    bindUpload("pri-up-photo", "photoData");
+    bindUpload("pri-up-stamp", "stampData");
+    bindUpload("pri-up-sign", "signData");
+    bindUpload("pri-up-logo", "logoData");
+
+    document.getElementById("pri-save-btn").onclick = async () => {
+      const nextAdmin = {
+        ...getDefaults(),
+        province: document.getElementById("pri-prov").value.trim(),
+        district: document.getElementById("pri-dist").value.trim(),
+        commune: document.getElementById("pri-comm").value.trim(),
+        village: document.getElementById("pri-vill").value.trim(),
+        cluster: document.getElementById("pri-clus").value.trim(),
+        schoolName: document.getElementById("pri-sch").value.trim(),
+        schoolCode: document.getElementById("pri-code").value.trim() || SCHOOL_CODE_DEFAULT,
+        principalName: document.getElementById("pri-name").value.trim(),
+        gender: document.getElementById("pri-gen").value,
+        phone: document.getElementById("pri-phone").value.trim(),
+        staffId: document.getElementById("pri-staff").value.trim(),
+        dob: document.getElementById("pri-dob").value.trim(),
+        startWork: document.getElementById("pri-start").value.trim(),
+        rankCode: document.getElementById("pri-rank").value.trim(),
+        certCode: document.getElementById("pri-cert").value.trim()
+      };
+
+      window.state = window.state || {};
+      window.state.principalAdmin = nextAdmin;
+      window.state.principal = {
+        ...(window.state.principal || {}),
+        name: nextAdmin.principalName,
+        school: `បឋមសិក្សា ${nextAdmin.schoolName}`
+      };
+
+      try {
+        localStorage.setItem(`emis37_state_${nextAdmin.schoolCode}`, JSON.stringify(window.state));
+        if (!auth.currentUser) await signInAnonymously(auth);
+        await setDoc(
+          doc(db, `artifacts/${APP_ID}/public/data/school_emis_rooms/${nextAdmin.schoolCode}`),
+          {
+            schoolCode: nextAdmin.schoolCode,
+            updatedAt: Date.now(),
+            updatedBy: "link1_principal_admin",
+            stateJson: JSON.stringify(window.state)
+          },
+          { merge: true }
+        );
+        if (typeof window.renderAllScreens === "function") window.renderAllScreens();
+        alert("បានរក្សាទុកព័ត៌មាននាយិកា និង Sync ទៅ Cloud រួចរាល់។");
+      } catch (err) {
+        console.warn("Save principal warning:", err);
+        alert("បានរក្សាទុកក្នុងឧបករណ៍រួចរាល់ (ពិនិត្យការតភ្ជាប់ Cloud បន្ថែម)។");
+      }
+    };
+
+    document.getElementById("emis37-pri-modal").style.display = "flex";
+  };
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button, [role='button']");
+    if (!btn || btn.closest("#emis37-pri-modal")) return;
+    const txt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+    if (txt.includes("ព័ត៌មាននាយិកា")) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.openPrincipalModal();
+    }
+  }, true);
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+      try { await signInAnonymously(auth); } catch (_) {}
+      return;
+    }
+    try {
+      const snap = await getDoc(doc(db, `artifacts/${APP_ID}/public/data/school_emis_rooms/${SCHOOL_CODE_DEFAULT}`));
+      if (!snap.exists()) return;
+      const parsed = typeof snap.data()?.stateJson === "string" ? JSON.parse(snap.data().stateJson) : snap.data()?.stateJson;
+      if (parsed?.principalAdmin) {
+        window.state = window.state || {};
+        window.state.principalAdmin = { ...getDefaults(), ...parsed.principalAdmin };
+      }
+    } catch (_) {}
+  });
+</script>
 </body>
 </html>
