@@ -13261,272 +13261,296 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     }, 500);
   });
 </script>
-  <!-- Create Class Manager for Link 1 (thommak-mongkol-emis37) -->
-<script>
-  (function () {
-    const STORAGE_KEY = "emis37_custom_classes_03130406021";
-    const LINK2_BASE = "https://chinsarim934-max.github.io/thommak-mongkol-emis45/";
+  
+</script>
+  <!-- Auto-Provision 8 Classes + Create Class + Auto-Link to Link 2 & Firestore -->
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    function getSchoolCode() {
-      const q = new URLSearchParams(window.location.search).get("school");
-      return (q || window.state?.cloud?.schoolCode || "03130406021").trim();
+  const LINK2_BASE = "https://chinsarim934-max.github.io/thommak-mongkol-emis45/";
+  const APP_ID = "thommamongkol-emis-v1";
+  const CUSTOM_KEY = "emis37_custom_classes_03130406021";
+
+  const DEFAULT_8_CLASSES = [
+    { id: "k_mid",  name: "មត្តេយ្យមធ្យម", color: "#16a34a" },
+    { id: "k_high", name: "មធ្យមខ្ពស់",     color: "#7e22ce" },
+    { id: "g1",     name: "ថ្នាក់ទី១",      color: "#0284c7" },
+    { id: "g2",     name: "ថ្នាក់ទី២",      color: "#dc2626" },
+    { id: "g3",     name: "ថ្នាក់ទី៣",      color: "#db2777" },
+    { id: "g4",     name: "ថ្នាក់ទី៤",      color: "#ca8a04" },
+    { id: "g5",     name: "ថ្នាក់ទី៥",      color: "#ea580c" },
+    { id: "g6",     name: "ថ្នាក់ទី៦",      color: "#2563eb" }
+  ];
+
+  const FIREBASE_CFG = (typeof DEFAULT_SCHOOL_FIREBASE_CONFIG !== "undefined")
+    ? DEFAULT_SCHOOL_FIREBASE_CONFIG
+    : {
+        apiKey: "AIzaSyAtgDN6HcnOxIe6X6WDrJkim-os5Zj-OgY",
+        authDomain: "thommamongkol-school27-b948d.firebaseapp.com",
+        projectId: "thommamongkol-school27-b948d",
+        storageBucket: "thommamongkol-school27-b948d.firebasestorage.app",
+        messagingSenderId: "715512358070",
+        appId: "1:715512358070:web:2a8bc1ac880e58bfb5f217"
+      };
+
+  function getSchoolCode() {
+    const q = new URLSearchParams(window.location.search).get("school");
+    return (q || window.state?.cloud?.schoolCode || "03130406021").trim();
+  }
+
+  function sanitizeId(raw) {
+    return String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_|_$/g, "");
+  }
+
+  function loadCustomClasses() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(CUSTOM_KEY) || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
     }
+  }
 
-    function loadCustomClasses() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        const list = raw ? JSON.parse(raw) : [];
-        return Array.isArray(list) ? list : [];
-      } catch (_) {
-        return [];
+  function saveCustomClasses(arr) {
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify(arr));
+  }
+
+  function getAllClasses() {
+    const map = new Map();
+    DEFAULT_8_CLASSES.forEach(c => map.set(c.id, { ...c, builtIn: true }));
+    loadCustomClasses().forEach(c => map.set(c.id, { color: "#0f766e", ...c, builtIn: false }));
+    return Array.from(map.values());
+  }
+
+  // 1. បង្កើត/ធានាថ្នាក់ទាំង ៨ នៅក្នុង window.state.classes ដោយស្វ័យប្រវត្តិ
+  function ensureDefaultClassesInState() {
+    if (!window.state || typeof window.state !== "object") return;
+    window.state.classes = window.state.classes || {};
+    getAllClasses().forEach(cls => {
+      if (!window.state.classes[cls.id]) {
+        window.state.classes[cls.id] = {
+          id: cls.id,
+          name: cls.name,
+          teacher: { name: cls.teacher || "", phone: cls.phone || "" },
+          students: []
+        };
       }
-    }
+    });
+  }
 
-    function saveCustomClasses(list) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    }
+  // 2. បញ្ជូនទៅ Link ទី២ ជានិច្ច (ឈ្នះស្គ្រីបចាស់)
+  function openClassInLink2(classId) {
+    const cid = sanitizeId(classId) || "g6";
+    const schoolCode = getSchoolCode();
+    const url = `${LINK2_BASE}?class=${encodeURIComponent(cid)}&school=${encodeURIComponent(schoolCode)}`;
+    const win = window.open(url, "_blank");
+    if (!win) window.location.href = url;
+  }
 
-    function sanitizeClassId(raw) {
-      return String(raw || "")
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]/g, "_")
-        .replace(/_+/g, "_")
-        .replace(/^_|_$/g, "");
-    }
+  window.openClassroomScreen = openClassInLink2;
 
-    function injectModalAndStyles() {
-      if (document.getElementById("emis37-create-class-style")) return;
+  // ចាប់ប៊ូតុងថ្នាក់ទាំង ៨ នៅផ្ទាំងនាយិកា (k_mid, k_high, g1..g6)
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest("button[onclick*='openClassroomScreen']");
+    if (!btn) return;
+    const m = (btn.getAttribute("onclick") || "").match(/openClassroomScreen\(\s*['"]([^'"]+)['"]\s*\)/);
+    if (!m) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    openClassInLink2(m[1]);
+  }, true);
 
-      const style = document.createElement("style");
-      style.id = "emis37-create-class-style";
-      style.textContent = `
-        #emis37-class-bar {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 8px;
-          margin: 10px 0 6px;
-          padding: 8px 10px;
-          border-radius: 12px;
-          background: rgba(255, 255, 255, 0.92);
+  // 3. Sync បញ្ជីថ្នាក់ទៅ Firestore room doc (មិនប៉ះពាល់ទិន្នន័យសិស្សចាស់)
+  const syncApp = getApps().find(a => a.name === "emis37_class_mgr") || initializeApp(FIREBASE_CFG, "emis37_class_mgr");
+  const auth = getAuth(syncApp);
+  const db = getFirestore(syncApp);
+
+  async function syncClassesToFirestore() {
+    if (!auth.currentUser) return;
+    const schoolCode = getSchoolCode();
+    const roomRef = doc(db, `artifacts/${APP_ID}/public/data/school_emis_rooms/${schoolCode}`);
+    const classesList = getAllClasses();
+    try {
+      const snap = await getDoc(roomRef);
+      let parsed = { classes: {} };
+      if (snap.exists() && snap.data()?.stateJson) {
+        try { parsed = JSON.parse(snap.data().stateJson) || { classes: {} }; } catch (_) {}
+      }
+      parsed.classes = parsed.classes || {};
+      classesList.forEach(cls => {
+        if (!parsed.classes[cls.id]) {
+          parsed.classes[cls.id] = {
+            id: cls.id,
+            name: cls.name,
+            teacher: { name: cls.teacher || "", phone: cls.phone || "" },
+            students: []
+          };
+        } else if (!parsed.classes[cls.id].name) {
+          parsed.classes[cls.id].name = cls.name;
+        }
+      });
+      await setDoc(roomRef, {
+        schoolCode,
+        updatedAt: Date.now(),
+        updatedBy: "link1_auto_classes",
+        classesCatalog: classesList.map(c => ({ id: c.id, name: c.name, teacher: c.teacher || "", phone: c.phone || "" })),
+        stateJson: JSON.stringify(parsed)
+      }, { merge: true });
+    } catch (_) {}
+  }
+
+  // 4. UI ផ្ទាំងនាយិកា៖ បង្ហាញថ្នាក់ទាំង ៨ + ប៊ូតុង «+ បង្កើតថ្នាក់ថ្មី»
+  function renderClassManagerBar() {
+    if (!document.getElementById("emis37-mgr-style")) {
+      const st = document.createElement("style");
+      st.id = "emis37-mgr-style";
+      st.textContent = `
+        #emis37-class-mgr {
+          margin: 10px auto;
+          padding: 10px 12px;
+          border-radius: 14px;
+          background: rgba(255,255,255,0.94);
           border: 1px solid #cbd5e1;
           font-family: "Siemreap", sans-serif;
         }
-        #emis37-class-bar .emis37-pill {
-          display: inline-flex;
+        #emis37-class-mgr .row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 7px;
           align-items: center;
-          gap: 6px;
-          padding: 6px 12px;
-          border-radius: 999px;
+        }
+        #emis37-class-mgr .cbtn {
           border: none;
+          border-radius: 999px;
+          padding: 6px 12px;
+          color: #fff;
           cursor: pointer;
           font-family: "Moul", "Siemreap", sans-serif;
           font-size: 11px;
-          color: #fff;
-          background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
         }
-        #emis37-class-bar .emis37-add-btn {
-          background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+        #emis37-class-mgr .addbtn {
+          background: linear-gradient(180deg, #16a34a, #15803d);
         }
-        #emis37-class-modal-backdrop {
-          position: fixed;
-          inset: 0;
-          background: rgba(15, 23, 42, 0.55);
-          display: none;
-          align-items: center;
-          justify-content: center;
-          z-index: 99999;
-          padding: 16px;
+        #emis37-mgr-modal {
+          position: fixed; inset: 0; display: none;
+          align-items: center; justify-content: center;
+          background: rgba(15,23,42,0.55); z-index: 99999; padding: 16px;
         }
-        #emis37-class-modal {
-          width: 100%;
-          max-width: 440px;
-          background: #fff;
-          border-radius: 16px;
-          padding: 20px;
-          box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
-          font-family: "Siemreap", sans-serif;
+        #emis37-mgr-box {
+          width: 100%; max-width: 420px; background: #fff;
+          border-radius: 16px; padding: 18px; font-family: "Siemreap", sans-serif;
         }
-        #emis37-class-modal h3 {
-          margin: 0 0 12px;
-          font-family: "Moul", "Siemreap", sans-serif;
-          font-size: 15px;
-          color: #0f172a;
+        #emis37-mgr-box label { display:block; font-size:13px; margin:8px 0 4px; font-weight:700; }
+        #emis37-mgr-box input {
+          width:100%; box-sizing:border-box; padding:8px 10px;
+          border:1px solid #cbd5e1; border-radius:10px; font-family:"Siemreap",sans-serif;
         }
-        #emis37-class-modal label {
-          display: block;
-          font-size: 13px;
-          margin: 10px 0 4px;
-          color: #334155;
-          font-weight: 600;
-        }
-        #emis37-class-modal input,
-        #emis37-class-modal select {
-          width: 100%;
-          box-sizing: border-box;
-          padding: 9px 12px;
-          border: 1px solid #cbd5e1;
-          border-radius: 10px;
-          font-family: "Siemreap", sans-serif;
-          font-size: 14px;
-        }
-        .emis37-modal-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: 8px;
-          margin-top: 16px;
-        }
-        .emis37-modal-actions button {
-          padding: 8px 14px;
-          border-radius: 10px;
-          border: none;
-          cursor: pointer;
-          font-family: "Siemreap", sans-serif;
-          font-size: 13px;
-        }
-        .emis37-btn-cancel { background: #e2e8f0; color: #0f172a; }
-        .emis37-btn-save { background: #16a34a; color: #fff; font-weight: 700; }
       `;
-      document.head.appendChild(style);
+      document.head.appendChild(st);
+    }
 
-      const backdrop = document.createElement("div");
-      backdrop.id = "emis37-class-modal-backdrop";
-      backdrop.innerHTML = `
-        <div id="emis37-class-modal" role="dialog" aria-modal="true">
-          <h3>បង្កើតថ្នាក់រៀនថ្មី</h3>
-          <label for="emis37-class-name">ឈ្មោះថ្នាក់ (ឧ. ថ្នាក់ទី៦ ក)</label>
-          <input id="emis37-class-name" type="text" placeholder="ឧ. ថ្នាក់ទី៦ ក" />
-          <label for="emis37-class-id">កូដថ្នាក់ (ប្រើក្នុង Link ទី២ ឧ. g6_a)</label>
-          <input id="emis37-class-id" type="text" placeholder="ឧ. g6_a" />
-          <label for="emis37-class-teacher">គ្រូបន្ទុកថ្នាក់</label>
-          <input id="emis37-class-teacher" type="text" placeholder="ឈ្មោះលោកគ្រូ / អ្នកគ្រូ" />
-          <label for="emis37-class-phone">លេខទូរស័ព្ទគ្រូ</label>
-          <input id="emis37-class-phone" type="text" placeholder="097..." />
-          <div class="emis37-modal-actions">
-            <button type="button" class="emis37-btn-cancel" id="emis37-cancel-class">បោះបង់</button>
-            <button type="button" class="emis37-btn-save" id="emis37-save-class">រក្សាទុក និងបើកថ្នាក់</button>
+    if (!document.getElementById("emis37-mgr-modal")) {
+      const modal = document.createElement("div");
+      modal.id = "emis37-mgr-modal";
+      modal.innerHTML = `
+        <div id="emis37-mgr-box">
+          <div style="font-family:'Moul','Siemreap',sans-serif;font-size:14px;margin-bottom:8px;">បង្កើតថ្នាក់រៀនថ្មី</div>
+          <label>ឈ្មោះថ្នាក់ (ឧ. ថ្នាក់ទី៦ ក)</label>
+          <input id="m_cls_name" type="text" placeholder="ថ្នាក់ទី៦ ក" />
+          <label>កូដថ្នាក់ (ឧ. g6_a)</label>
+          <input id="m_cls_id" type="text" placeholder="g6_a" />
+          <label>គ្រូបន្ទុកថ្នាក់</label>
+          <input id="m_cls_teacher" type="text" placeholder="ឈ្មោះគ្រូ" />
+          <label>លេខទូរស័ព្ទគ្រូ</label>
+          <input id="m_cls_phone" type="text" placeholder="097..." />
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+            <button type="button" id="m_cls_cancel" style="padding:7px 12px;border:none;border-radius:8px;background:#e2e8f0;cursor:pointer;">បោះបង់</button>
+            <button type="button" id="m_cls_save" style="padding:7px 14px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer;">រក្សាទុក & បើក</button>
           </div>
         </div>
       `;
-      document.body.appendChild(backdrop);
+      document.body.appendChild(modal);
 
-      document.getElementById("emis37-cancel-class").addEventListener("click", () => {
-        backdrop.style.display = "none";
-      });
-      backdrop.addEventListener("click", (e) => {
-        if (e.target === backdrop) backdrop.style.display = "none";
-      });
+      modal.addEventListener("click", (e) => { if (e.target === modal) modal.style.display = "none"; });
+      document.getElementById("m_cls_cancel").onclick = () => { modal.style.display = "none"; };
+      document.getElementById("m_cls_save").onclick = async () => {
+        const name = document.getElementById("m_cls_name").value.trim();
+        const id = sanitizeId(document.getElementById("m_cls_id").value || name);
+        const teacher = document.getElementById("m_cls_teacher").value.trim();
+        const phone = document.getElementById("m_cls_phone").value.trim();
+        if (!name || !id) return alert("សូមបញ្ចូលឈ្មោះថ្នាក់ និងកូដថ្នាក់។");
 
-      document.getElementById("emis37-save-class").addEventListener("click", () => {
-        const name = document.getElementById("emis37-class-name").value.trim();
-        const rawId = document.getElementById("emis37-class-id").value.trim();
-        const teacher = document.getElementById("emis37-class-teacher").value.trim();
-        const phone = document.getElementById("emis37-class-phone").value.trim();
-        const classId = sanitizeClassId(rawId || name);
-
-        if (!name || !classId) {
-          alert("សូមបញ្ចូលឈ្មោះថ្នាក់ និងកូដថ្នាក់ជាមុនសិន។");
-          return;
-        }
-
-        const current = loadCustomClasses().filter((c) => c.id !== classId);
-        current.push({ id: classId, name, teacher, phone, createdAt: Date.now() });
-        saveCustomClasses(current);
-
-        // បញ្ចូលទៅក្នុង window.state.classes ប្រសិនបើមានរចនាសម្ព័ន្ធនេះ
-        if (window.state && typeof window.state === "object") {
-          window.state.classes = window.state.classes || {};
-          if (!window.state.classes[classId]) {
-            window.state.classes[classId] = {
-              id: classId,
-              name,
-              teacher: { name: teacher, phone },
-              students: []
-            };
-          }
-          if (typeof window.renderAllScreens === "function") {
-            try { window.renderAllScreens(); } catch (_) {}
-          }
-        }
-
-        renderCustomClassBar();
-        backdrop.style.display = "none";
-        openClassInLink2(classId);
-      });
+        const list = loadCustomClasses().filter(x => x.id !== id);
+        list.push({ id, name, teacher, phone, createdAt: Date.now() });
+        saveCustomClasses(list);
+        ensureDefaultClassesInState();
+        renderClassManagerBar();
+        await syncClassesToFirestore();
+        modal.style.display = "none";
+        openClassInLink2(id);
+      };
     }
 
-    function openClassInLink2(classId) {
-      const schoolCode = getSchoolCode();
-      const url = `${LINK2_BASE}?class=${encodeURIComponent(classId)}&school=${encodeURIComponent(schoolCode)}`;
-      const win = window.open(url, "_blank");
-      if (!win) window.location.href = url;
+    const anchor = document.querySelector("button[onclick*='openClassroomScreen']")?.parentElement || document.body;
+    let bar = document.getElementById("emis37-class-mgr");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "emis37-class-mgr";
+      if (anchor === document.body) document.body.prepend(bar);
+      else anchor.insertAdjacentElement("afterend", bar);
     }
 
-    function findClassAnchor() {
-      const classBtn = document.querySelector("button[onclick*='openClassroomScreen']");
-      if (classBtn && classBtn.parentElement) {
-        return classBtn.parentElement;
-      }
-      return document.body;
-    }
+    const row = document.createElement("div");
+    row.className = "row";
 
-    function renderCustomClassBar() {
-      const anchor = findClassAnchor();
-      let bar = document.getElementById("emis37-class-bar");
-      if (!bar) {
-        bar = document.createElement("div");
-        bar.id = "emis37-class-bar";
-        if (anchor === document.body) {
-          document.body.prepend(bar);
-        } else {
-          anchor.insertAdjacentElement("afterend", bar);
-        }
-      }
-
-      const classes = loadCustomClasses();
-      bar.innerHTML = "";
-
-      const addBtn = document.createElement("button");
-      addBtn.type = "button";
-      addBtn.className = "emis37-pill emis37-add-btn";
-      addBtn.textContent = "+ បង្កើតថ្នាក់ថ្មី";
-      addBtn.addEventListener("click", () => {
-        document.getElementById("emis37-class-name").value = "";
-        document.getElementById("emis37-class-id").value = "";
-        document.getElementById("emis37-class-teacher").value = "";
-        document.getElementById("emis37-class-phone").value = "";
-        document.getElementById("emis37-class-modal-backdrop").style.display = "flex";
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "cbtn addbtn";
+    addBtn.textContent = "+ បង្កើតថ្នាក់ថ្មី";
+    addBtn.onclick = () => {
+      ["m_cls_name", "m_cls_id", "m_cls_teacher", "m_cls_phone"].forEach(i => {
+        document.getElementById(i).value = "";
       });
-      bar.appendChild(addBtn);
-
-      classes.forEach((cls) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "emis37-pill";
-        btn.title = cls.teacher ? `គ្រូ៖ ${cls.teacher}` : cls.id;
-        btn.textContent = `${cls.name} (${cls.id})`;
-        btn.addEventListener("click", () => openClassInLink2(cls.id));
-        bar.appendChild(btn);
-      });
-    }
-
-    window.createEmisClass = function (classId, name, teacher = "", phone = "") {
-      const cleanId = sanitizeClassId(classId);
-      if (!cleanId) return null;
-      const list = loadCustomClasses().filter((c) => c.id !== cleanId);
-      const item = { id: cleanId, name: name || cleanId, teacher, phone, createdAt: Date.now() };
-      list.push(item);
-      saveCustomClasses(list);
-      renderCustomClassBar();
-      return item;
+      document.getElementById("emis37-mgr-modal").style.display = "flex";
     };
+    row.appendChild(addBtn);
 
-    window.addEventListener("DOMContentLoaded", () => {
-      injectModalAndStyles();
-      renderCustomClassBar();
+    getAllClasses().forEach(cls => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cbtn";
+      b.style.background = cls.color || "#2563eb";
+      b.textContent = cls.builtIn ? cls.name : `${cls.name} (${cls.id})`;
+      b.title = cls.teacher ? `គ្រូ៖ ${cls.teacher}` : cls.id;
+      b.onclick = () => openClassInLink2(cls.id);
+      row.appendChild(b);
     });
-  })();
+
+    bar.replaceChildren(row);
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    ensureDefaultClassesInState();
+    renderClassManagerBar();
+  });
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+      try { await signInAnonymously(auth); } catch (_) {}
+      return;
+    }
+    ensureDefaultClassesInState();
+    renderClassManagerBar();
+    await syncClassesToFirestore();
+  });
 </script>
 </body>
 </html>
