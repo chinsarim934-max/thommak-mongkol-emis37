@@ -15105,5 +15105,135 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     } catch (_) {}
   });
 </script>
+  <!-- Global Auto-Bind Principal Stamp, Signature, Logo & Info Across All Sheets -->
+<script>
+  (function () {
+    const DEFAULT_SCHOOL_CODE = (
+      new URLSearchParams(window.location.search).get("school") ||
+      window.state?.cloud?.schoolCode ||
+      "03130406021"
+    ).trim();
+
+    function getPrincipalData() {
+      const st = window.state || {};
+      let cached = null;
+      try {
+        cached = JSON.parse(localStorage.getItem(`emis37_state_${DEFAULT_SCHOOL_CODE}`) || "null");
+      } catch (_) {}
+
+      const adm = {
+        province: "តាកែវ",
+        district: "ត្រាំកក់",
+        commune: "ញ៉ែងញ៉ង",
+        village: "ភូមិអង្គតាសោម",
+        cluster: "សំណាប",
+        schoolName: "ធម្មមង្គល",
+        schoolCode: DEFAULT_SCHOOL_CODE,
+        principalName: "ម៉ែ ណារី",
+        gender: "ស្រី",
+        phone: "0965251514",
+        staffId: "198011045",
+        academicYear: "២០២៦ ~ ២០២៧",
+        photoData: "",
+        stampData: "",
+        signData: "",
+        logoData: "",
+        ...(cached?.principalAdmin || {}),
+        ...(st?.principalAdmin || {})
+      };
+
+      const titlePrefix = adm.gender === "ប្រុស" ? "នាយកសាលា" : "នាយិកាសាលា";
+      return { ...adm, titlePrefix };
+    }
+
+    function renderSignatureBlockHtml(adm, roleLabel) {
+      const roleText = roleLabel || `${adm.titlePrefix} បឋមសិក្សា ${adm.schoolName}`;
+      const stampImg = adm.stampData
+        ? `<img src="${adm.stampData}" alt="ត្រាសាលា" style="max-height:76px;max-width:76px;object-fit:contain;opacity:0.9;" />`
+        : "";
+      const signImg = adm.signData
+        ? `<img src="${adm.signData}" alt="ហត្ថលេខា" style="max-height:54px;max-width:130px;object-fit:contain;" />`
+        : "";
+
+      return `
+        <div class="emis37-auto-sign-block" data-auto-principal="1" style="text-align:center;min-width:210px;line-height:1.6;">
+          <div style="font-weight:700;">${roleText}</div>
+          <div style="position:relative;height:78px;display:flex;align-items:center;justify-content:center;gap:6px;">
+            ${stampImg}
+            ${signImg}
+          </div>
+          <div style="font-weight:700;">${adm.principalName}</div>
+        </div>
+      `;
+    }
+
+    function applyPrincipalToAllSheets() {
+      const adm = getPrincipalData();
+
+      // 1) អាប់ដេត text placeholders លើផ្ទាំង/Modal ដែលបើករួច
+      document.querySelectorAll("[data-principal-name]").forEach((el) => {
+        el.textContent = adm.principalName;
+      });
+      document.querySelectorAll("[data-principal-title]").forEach((el) => {
+        el.textContent = adm.titlePrefix;
+      });
+      document.querySelectorAll("[data-school-code]").forEach((el) => {
+        el.textContent = adm.schoolCode;
+      });
+      document.querySelectorAll("[data-school-name]").forEach((el) => {
+        el.textContent = `សាលាបឋមសិក្សា${adm.schoolName}`;
+      });
+
+      // 2) បញ្ចូល Logo MoEYS ទៅកន្លែងដែលមាន slot
+      if (adm.logoData) {
+        document.querySelectorAll("img[data-moeys-logo], .moeys-logo-slot img").forEach((img) => {
+          img.src = adm.logoData;
+        });
+      }
+
+      // 3) បញ្ចូល ត្រា + ហត្ថលេខា + ឈ្មោះ ទៅគ្រប់ប្លុកហត្ថលេខានាយក/នាយិកា
+      const targets = Array.from(document.querySelectorAll("div, td, section")).filter((el) => {
+        if (el.closest("#emis37-pri-modal")) return false;
+        const txt = (el.innerText || "").trim();
+        const isLeafish = el.children.length <= 3 && txt.length > 0 && txt.length < 220;
+        return (
+          isLeafish &&
+          (txt.includes("នាយិកាសាលា") || txt.includes("នាយកសាលា")) &&
+          !el.querySelector(".emis37-auto-sign-block")
+        );
+      });
+
+      targets.forEach((box) => {
+        const oldTxt = (box.innerText || "").trim();
+        const roleLabel = oldTxt.includes("នាយកសាលា") ? "នាយកសាលា" : "នាយិកាសាលា";
+        box.innerHTML = renderSignatureBlockHtml(adm, roleLabel);
+      });
+    }
+
+    // ផ្តល់ helper ឱ្យគ្រប់ Modal/Report ថ្មីៗហៅប្រើផ្ទាល់បាន
+    window.EMIS37_Principal = {
+      get: getPrincipalData,
+      signatureHtml: (roleLabel) => renderSignatureBlockHtml(getPrincipalData(), roleLabel),
+      applyAll: applyPrincipalToAllSheets
+    };
+
+    // ឃ្លាំមើលរាល់ពេលបើក Modal ឬសន្លឹករបាយការណ៍ណាមួយ
+    const observer = new MutationObserver(() => {
+      clearTimeout(window.__emis37PriTimer);
+      window.__emis37PriTimer = setTimeout(applyPrincipalToAllSheets, 80);
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      applyPrincipalToAllSheets();
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+
+    window.addEventListener("storage", (e) => {
+      if (e.key && e.key.includes("emis37_state_")) {
+        applyPrincipalToAllSheets();
+      }
+    });
+  })();
+</script>
 </body>
 </html>
