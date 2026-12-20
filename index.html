@@ -13552,8 +13552,101 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
     await syncClassesToFirestore();
   });
  
+</script>
+  <!-- Safe Principal Screen (Page 1) Guard - No Freeze -->
+<script>
+  (function () {
+    const q = new URLSearchParams(window.location.search);
+    const shouldForcePage1 =
+      q.get("view") === "principal" ||
+      q.get("screen") === "1" ||
+      document.referrer.includes("thommak-mongkol-emis45");
 
- 
+    if (!shouldForcePage1) return;
+
+    let locked = false;
+    let observer = null;
+    let runs = 0;
+
+    function showPrincipalScreenOnce() {
+      if (locked || runs >= 6) return;
+      locked = true;
+      runs++;
+
+      try {
+        if (window.state && typeof window.state === "object") {
+          window.state.activeClass = null;
+          window.state.currentClass = null;
+          window.state.selectedClass = null;
+          window.state.screen = "principal";
+          window.state.page = 1;
+        }
+
+        const candidates = Array.from(
+          document.querySelectorAll("section, main, [id*='screen'], [id*='page'], [id*='view'], [id*='panel']")
+        );
+        let principalEl = null;
+        const teacherEls = [];
+
+        for (const el of candidates) {
+          if (el.id === "emis37-class-mgr" || el.closest("#emis37-class-mgr")) continue;
+          const txt = el.textContent || "";
+          const hasPrincipalTitle = txt.includes("កម្មវិធីគ្រប់គ្រងទិន្នន័យសាលារៀន") && txt.includes("នាយិកា");
+          const hasTeacherOnlyUI =
+            (txt.includes("ព័ត៌មានគ្រូ") && txt.includes("ប្រវត្តិរូបសិស្ស") && txt.includes("កាតសិស្ស")) ||
+            (txt.includes("ព័ត៌មានគ្រូ") && txt.includes("ប័ណ្ណសរសើរ"));
+
+          if (hasPrincipalTitle && !hasTeacherOnlyUI && (!principalEl || el.innerText.length < principalEl.innerText.length)) {
+            principalEl = el;
+          }
+          if (hasTeacherOnlyUI && !hasPrincipalTitle) {
+            teacherEls.push(el);
+          }
+        }
+
+        teacherEls.forEach((el) => {
+          if (el.style.display !== "none") {
+            el.classList.add("hidden");
+            el.style.setProperty("display", "none", "important");
+          }
+        });
+
+        if (principalEl) {
+          principalEl.classList.remove("hidden");
+          if (principalEl.style.display !== "block") {
+            principalEl.style.setProperty("display", "block", "important");
+          }
+        }
+      } finally {
+        setTimeout(() => {
+          locked = false;
+        }, 120);
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      showPrincipalScreenOnce();
+      setTimeout(showPrincipalScreenOnce, 400);
+      setTimeout(showPrincipalScreenOnce, 1200);
+    });
+
+    window.addEventListener("load", () => {
+      showPrincipalScreenOnce();
+      observer = new MutationObserver(() => {
+        if (runs < 6) showPrincipalScreenOnce();
+        else if (observer) observer.disconnect();
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "style"]
+      });
+      setTimeout(() => {
+        if (observer) observer.disconnect();
+      }, 2500);
+    });
+  })();
 </script>
 </body>
 </html>
