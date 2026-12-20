@@ -13700,5 +13700,49 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
   })();
 
 </script>
+  <script>
+  (function () {
+    const LINK2_BASE = "https://chinsarim934-max.github.io/thommak-mongkol-emis45/";
+
+    function getSchoolCode() {
+      const q = new URLSearchParams(window.location.search).get("school");
+      return (q || window.state?.cloud?.schoolCode || "03130406021").trim();
+    }
+
+    function openSameTab(classId) {
+      const cid = String(classId || "g6").trim();
+      const url = `${LINK2_BASE}?class=${encodeURIComponent(cid)}&school=${encodeURIComponent(getSchoolCode())}`;
+      window.location.assign(url);
+    }
+
+    window.openClassroomScreen = openSameTab;
+
+    document.addEventListener(
+      "click",
+      function (e) {
+        const btn = e.target.closest("button, a");
+        if (!btn) return;
+
+        const onclickAttr = btn.getAttribute("onclick") || "";
+        const match = onclickAttr.match(/openClassroomScreen\(\s*['"]([^'"]+)['"]\s*\)/);
+        if (match) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          openSameTab(match[1]);
+          return;
+        }
+
+        const href = btn.getAttribute("href") || "";
+        if (href.includes("thommak-mongkol-emis45")) {
+          e.preventDefault();
+          btn.setAttribute("target", "_self");
+          window.location.assign(href);
+        }
+      },
+      true
+    );
+  })();
+</script>
 </body>
 </html>
