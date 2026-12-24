@@ -15107,5 +15107,124 @@ const DEFAULT_SCHOOL_FIREBASE_CONFIG = {
 </script>
  
 </script>
+  <!-- Unified Firebase Project Override for Link 1 (thommamongkol-school27-b-ad8e2) -->
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, setPersistence, browserLocalPersistence, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, enableNetwork, doc, getDoc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  const APP_ID = "thommamongkol-emis-v1";
+  const UNIFIED_CFG = {
+    apiKey: "AIzaSyBCMI5J1_l8oG9ic3l2X0PPkmSdvJ2vCI",
+    authDomain: "thommamongkol-school27-b-ad8e2.firebaseapp.com",
+    projectId: "thommamongkol-school27-b-ad8e2",
+    storageBucket: "thommamongkol-school27-b-ad8e2.firebasestorage.app",
+    messagingSenderId: "649816829780",
+    appId: "1:649816829780:web:546fe8cf30f15476af62c1"
+  };
+
+  window.DEFAULT_SCHOOL_FIREBASE_CONFIG = UNIFIED_CFG;
+  window.__ACTIVE_FIREBASE_CONFIG = UNIFIED_CFG;
+  try {
+    localStorage.setItem("MOEYS_CUSTOM_FIREBASE_CONFIG", JSON.stringify(UNIFIED_CFG));
+  } catch (_) {}
+
+  const schoolCode = (
+    new URLSearchParams(window.location.search).get("school") ||
+    window.state?.cloud?.schoolCode ||
+    localStorage.getItem("emis37_active_school") ||
+    "03130406021"
+  ).trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+  localStorage.setItem("emis37_active_school", schoolCode);
+
+  const roomDocPath = `artifacts/${APP_ID}/public/data/school_emis_rooms/${schoolCode}`;
+  const classesColPath = `artifacts/${APP_ID}/public/data/emis45_classes`;
+
+  const app = getApps().find(a => a.name === "emis37_unified_ad8e2") || initializeApp(UNIFIED_CFG, "emis37_unified_ad8e2");
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  function setCloudStatus(text) {
+    const el = document.getElementById("s1CloudStatusText");
+    if (el) el.textContent = text;
+  }
+
+  function mergeClassDoc(d) {
+    if (!d || d.schoolCode !== schoolCode || !d.classId) return false;
+    window.state = window.state || {};
+    window.state.classes = window.state.classes || {};
+    const cid = String(d.classId).trim();
+    const prev = window.state.classes[cid] || {};
+    window.state.classes[cid] = {
+      ...prev,
+      id: cid,
+      className: d.className || prev.className || cid,
+      teacher: {
+        ...(prev.teacher || {}),
+        name: d.teacherName ?? prev.teacher?.name ?? "",
+        phone: d.teacherPhone ?? prev.teacher?.phone ?? ""
+      },
+      students: Array.isArray(d.students) ? d.students : (prev.students || []),
+      updatedAt: Number(d.updatedAt || Date.now())
+    };
+    return true;
+  }
+
+  window.forceTwoWaySyncNow = async function (showMsg = true) {
+    try {
+      await enableNetwork(db);
+      if (!auth.currentUser) await signInAnonymously(auth);
+      const snap = await getDoc(doc(db, roomDocPath));
+      window.state = window.state || {};
+      window.state.classes = window.state.classes || {};
+      if (snap.exists() && snap.data()?.stateJson) {
+        const parsed = JSON.parse(snap.data().stateJson);
+        if (parsed?.principal) window.state.principal = { ...(window.state.principal || {}), ...parsed.principal };
+        if (parsed?.classes) window.state.classes = { ...parsed.classes, ...window.state.classes };
+      }
+      await setDoc(doc(db, roomDocPath), {
+        schoolCode,
+        updatedAt: Date.now(),
+        updatedBy: "link1_ad8e2",
+        stateJson: JSON.stringify(window.state)
+      }, { merge: true });
+      if (typeof window.renderAllScreens === "function") window.renderAllScreens();
+      setCloudStatus(`បានតភ្ជាប់ Cloud រួមគ្នា (${schoolCode}) • Online`);
+      if (showMsg && typeof window.showToast === "function") window.showToast(`Sync Cloud (${schoolCode}) ជោគជ័យ!`, "success");
+    } catch (e) {
+      console.warn("Unified sync warning:", e);
+      setCloudStatus(`កំពុងព្យាយាមភ្ជាប់ Cloud (${schoolCode})...`);
+    }
+  };
+
+  (async () => {
+    try { await setPersistence(auth, browserLocalPersistence); } catch (_) {}
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        try { await signInAnonymously(auth); } catch (_) {}
+        return;
+      }
+      onSnapshot(doc(db, roomDocPath), (snap) => {
+        if (!snap.exists() || !snap.data()?.stateJson) return;
+        try {
+          const parsed = JSON.parse(snap.data().stateJson);
+          window.state = window.state || {};
+          if (parsed?.principal) window.state.principal = { ...(window.state.principal || {}), ...parsed.principal };
+          if (parsed?.classes) window.state.classes = { ...(parsed.classes || {}), ...(window.state.classes || {}) };
+          if (typeof window.renderAllScreens === "function") window.renderAllScreens();
+          setCloudStatus(`បានតភ្ជាប់ Cloud រួមគ្នា (${schoolCode}) • Online`);
+        } catch (_) {}
+      });
+
+      onSnapshot(collection(db, classesColPath), (qs) => {
+        let changed = false;
+        qs.forEach(d => { if (mergeClassDoc(d.data())) changed = true; });
+        if (changed && typeof window.renderAllScreens === "function") window.renderAllScreens();
+      });
+
+      await window.forceTwoWaySyncNow(false);
+    });
+  })();
+</script>
 </body>
 </html>
